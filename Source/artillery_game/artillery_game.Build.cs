@@ -19,13 +19,15 @@ public class artillery_game : ModuleRules
 			"StateTreeModule",
 			"GameplayStateTreeModule",
 			"UMG",
+			"Niagara",
 			"Slate"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.AddRange(new string[] { "RenderCore" });
 
 		PublicIncludePaths.AddRange(new string[] {
 			"artillery_game",
+			"artillery_game/Artillery",
 			"artillery_game/Variant_Platforming",
 			"artillery_game/Variant_Platforming/Animation",
 			"artillery_game/Variant_Combat",

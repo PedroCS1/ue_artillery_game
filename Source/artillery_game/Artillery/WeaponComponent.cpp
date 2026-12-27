@@ -1,0 +1,99 @@
+#include "WeaponComponent.h"
+
+#include "ArtilleryGameState.h"
+#include "Engine/World.h"
+#include "ProjectileBase.h"
+#include "TankPawn.h"
+#include "WindComponent.h"
+
+UWeaponComponent::UWeaponComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	SetIsReplicatedByDefault(true);
+}
+
+void UWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	if (State == EWeaponState::Charging && CastChecked<APawn>(GetOwner())->IsLocallyControlled())
+	{
+		Power = FMath::Min(Power + DeltaTime / ChargeTime, 1.0f);
+		if (Power >= 1.0f)
+		{
+			ReleaseCharge();
+		}
+	}
+}
+
+void UWeaponComponent::StartCharge()
+{
+	if (State == EWeaponState::Ready)
+	{
+		State = EWeaponState::Charging;
+		Power = 0.0f;
+		if (!GetOwner()->HasAuthority())
+		{
+			ServerStartCharge();
+		}
+	}
+}
+
+void UWeaponComponent::ReleaseCharge()
+{
+	if (State != EWeaponState::Charging)
+	{
+		return;
+	}
+	// The latest aim may still be waiting to be sent. It has to arrive before the shot.
+	CastChecked<ATankPawn>(GetOwner())->FlushAimToServer();
+
+	if (!GetOwner()->HasAuthority())
+	{
+		State = EWeaponState::Fired;
+	}
+	ServerFire(Power);
+}
+
+void UWeaponComponent::ResetForTurn()
+{
+	State = EWeaponState::Ready;
+	Power = 0.0f;
+}
+
+void UWeaponComponent::ServerStartCharge_Implementation()
+{
+	if (State == EWeaponState::Ready)
+	{
+		State = EWeaponState::Charging;
+	}
+}
+
+void UWeaponComponent::ServerFire_Implementation(float FiredPower)
+{
+	if (State != EWeaponState::Charging || !FMath::IsFinite(FiredPower))
+	{
+		return;
+	}
+	State = EWeaponState::Fired;
+	Power = FMath::Clamp(FiredPower, 0.0f, 1.0f);
+	SpawnProjectile();
+}
+
+void UWeaponComponent::SpawnProjectile()
+{
+	ATankPawn* Tank = CastChecked<ATankPawn>(GetOwner());
+	const FTransform Muzzle = Tank->GetLaunchTransform();
+	const float Speed = FMath::Lerp(MinLaunchSpeed, MaxLaunchSpeed, Power);
+
+	AProjectileBase* Projectile = GetWorld()->SpawnActorDeferred<AProjectileBase>(
+		ProjectileClass, Muzzle, Tank, Tank, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+
+	FProjectileLaunch Launch;
+	Launch.Location = Muzzle.GetLocation();
+	Launch.Velocity = Muzzle.GetRotation().GetForwardVector() * Speed;
+	Launch.Wind = GetWorld()->GetGameStateChecked<AArtilleryGameState>()->GetWind()->GetWind();
+	Projectile->Launch(Launch);
+	Projectile->OnFinished.AddWeakLambda(this, [this] { OnShotFinished.Broadcast(); });
+	Projectile->FinishSpawning(Muzzle);
+}

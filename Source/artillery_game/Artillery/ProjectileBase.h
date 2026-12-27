@@ -1,0 +1,100 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "ProjectileBase.generated.h"
+
+class UNiagaraSystem;
+class UShellMovementComponent;
+class USphereComponent;
+class UStaticMeshComponent;
+
+DECLARE_MULTICAST_DELEGATE(FOnProjectileFinished);
+
+/**
+ * Everything that decides a shell's path, so every client flies exactly the server's one.
+ * Wind is fixed at launch: a change while the shell is in the air does not affect it.
+ */
+USTRUCT()
+struct FProjectileLaunch
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FVector Location = FVector::ZeroVector;
+
+	UPROPERTY()
+	FVector Velocity = FVector::ZeroVector;
+
+	UPROPERTY()
+	FVector Wind = FVector::ZeroVector;
+};
+
+/**
+ * A shell. The server decides what it hits. Clients fly their own copy from the same launch,
+ * then wait for the server's impact point.
+ */
+UCLASS()
+class AProjectileBase : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AProjectileBase();
+
+	/** Server only. Call between deferred spawn and FinishSpawning. */
+	void Launch(const FProjectileLaunch& NewLaunch);
+
+	/** Server only. Fires once, after the impact has been shown or the shell has left the map. */
+	FOnProjectileFinished OnFinished;
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void FellOutOfWorld(const UDamageType& DamageType) override;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	UPROPERTY(VisibleAnywhere, Category = "Projectile")
+	TObjectPtr<USphereComponent> Collision;
+
+	UPROPERTY(VisibleAnywhere, Category = "Projectile")
+	TObjectPtr<UStaticMeshComponent> Mesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "Projectile")
+	TObjectPtr<UShellMovementComponent> Movement;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile")
+	TObjectPtr<UNiagaraSystem> ImpactEffect;
+
+	/** How long the impact stays in view before the shell is removed. */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (ClampMin = 0.1, Units = "s"))
+	float ImpactViewTime = 1.0f;
+
+	/** Safety limit, so a shot can never stay in the air forever. */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (ClampMin = 1, Units = "s"))
+	float MaxFlightTime = 20.0f;
+
+private:
+	UFUNCTION()
+	void HandleStop(const FHitResult& Hit);
+
+	UFUNCTION()
+	void OnRep_LaunchState();
+
+	void ApplyLaunch();
+
+	UFUNCTION()
+	void OnRep_Impact();
+
+	UPROPERTY(ReplicatedUsing = OnRep_LaunchState)
+	FProjectileLaunch LaunchState;
+
+	UPROPERTY(Replicated)
+	FVector ImpactLocation = FVector::ZeroVector;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Impact)
+	bool bHasImpacted = false;
+
+	FTimerHandle FlightTimer;
+};

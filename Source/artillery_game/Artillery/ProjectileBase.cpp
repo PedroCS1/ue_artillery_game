@@ -1,0 +1,129 @@
+#include "ProjectileBase.h"
+
+#include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "Net/UnrealNetwork.h"
+#include "NiagaraFunctionLibrary.h"
+#include "ShellMovementComponent.h"
+#include "TimerManager.h"
+
+AProjectileBase::AProjectileBase()
+{
+	bReplicates = true;
+	bAlwaysRelevant = true;
+
+	Collision = CreateDefaultSubobject<USphereComponent>(TEXT("Collision"));
+	Collision->InitSphereRadius(12.0f);
+	Collision->SetCollisionObjectType(ECC_WorldDynamic);
+	Collision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Collision->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Collision->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+	Collision->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
+	Collision->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	SetRootComponent(Collision);
+
+	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+	Mesh->SetupAttachment(Collision);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	Movement = CreateDefaultSubobject<UShellMovementComponent>(TEXT("Movement"));
+	Movement->ProjectileGravityScale = 1.0f;
+	Movement->bRotationFollowsVelocity = true;
+	Movement->bForceSubStepping = true;
+	// Launch velocities are given in world space. By default they would be rotated by the shell's own rotation again.
+	Movement->bInitialVelocityInLocalSpace = false;
+	Movement->SetPlaneConstraintEnabled(true);
+	Movement->SetPlaneConstraintNormal(FVector::YAxisVector);
+}
+
+void AProjectileBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(AProjectileBase, LaunchState, COND_InitialOnly);
+	DOREPLIFETIME(AProjectileBase, ImpactLocation);
+	DOREPLIFETIME(AProjectileBase, bHasImpacted);
+}
+
+void AProjectileBase::Launch(const FProjectileLaunch& NewLaunch)
+{
+	LaunchState = NewLaunch;
+	ApplyLaunch();
+}
+
+void AProjectileBase::ApplyLaunch()
+{
+	Movement->Velocity = LaunchState.Velocity;
+	Movement->SetWind(LaunchState.Wind);
+}
+
+void AProjectileBase::OnRep_LaunchState()
+{
+	// The spawn location is not used: the server's shell may have moved for a frame before it was sent.
+	SetActorLocation(LaunchState.Location);
+	ApplyLaunch();
+}
+
+void AProjectileBase::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// The shell starts at the shooter's muzzle, inside or beside its collision.
+	Collision->IgnoreActorWhenMoving(GetInstigator(), true);
+	Movement->OnProjectileStop.AddDynamic(this, &AProjectileBase::HandleStop);
+
+	if (HasAuthority())
+	{
+		GetWorldTimerManager().SetTimer(FlightTimer, FTimerDelegate::CreateWeakLambda(this, [this] { Destroy(); }), MaxFlightTime, false);
+	}
+}
+
+void AProjectileBase::HandleStop(const FHitResult& Hit)
+{
+	// On clients the local copy just stops here until the server's result arrives.
+	if (!HasAuthority() || bHasImpacted)
+	{
+		return;
+	}
+	GetWorldTimerManager().ClearTimer(FlightTimer);
+	ImpactLocation = GetActorLocation();
+	bHasImpacted = true;
+	OnRep_Impact();
+	ForceNetUpdate();
+	SetLifeSpan(ImpactViewTime);
+}
+
+void AProjectileBase::OnRep_Impact()
+{
+	if (!bHasImpacted)
+	{
+		return;
+	}
+	Movement->StopMovementImmediately();
+	Movement->Deactivate();
+	SetActorLocation(ImpactLocation);
+	Mesh->SetVisibility(false);
+	if (ImpactEffect)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, ImpactEffect, ImpactLocation);
+	}
+}
+
+void AProjectileBase::FellOutOfWorld(const UDamageType& DamageType)
+{
+	// Only the server may end the shot. The client's copy is removed when the server destroys its own.
+	if (HasAuthority())
+	{
+		Super::FellOutOfWorld(DamageType);
+	}
+}
+
+void AProjectileBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (HasAuthority() && EndPlayReason == EEndPlayReason::Destroyed)
+	{
+		OnFinished.Broadcast();
+	}
+	Super::EndPlay(EndPlayReason);
+}
