@@ -20,6 +20,7 @@ public class artillery_game : ModuleRules
 			"GameplayStateTreeModule",
 			"UMG",
 			"Niagara",
+			"CascadeRuntime",
 			"Slate",
 			"SlateCore",
 			"DeveloperSettings",
@@ -28,6 +29,9 @@ public class artillery_game : ModuleRules
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { "RenderCore", "GeometryCore", "GeometryFramework", "GeometryScriptingCore" });
+
+		// Rooms over the internet, in EosRooms.cpp.
+		PrivateDependencyModuleNames.AddRange(new string[] { "CoreOnline", "EOSSDK", "EOSShared", "OnlineBase", "OnlineServicesInterface", "OnlineServicesCommon", "OnlineServicesEpicCommon" });
 
 		PublicIncludePaths.AddRange(new string[] {
 			"artillery_game",

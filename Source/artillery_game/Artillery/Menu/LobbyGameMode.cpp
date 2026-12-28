@@ -149,4 +149,8 @@ void ALobbyGameMode::StartMatch()
 		return;
 	}
 	bStarting = GetWorld()->ServerTravel(URL);
+	if (bStarting)
+	{
+		GetGameInstance()->GetSubsystem<URoomSubsystem>()->LockRoom();
+	}
 }

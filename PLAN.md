@@ -25,7 +25,7 @@ A full multiplayer match should work locally first, then be connected to EOS. Ev
 | Area | Choice | Why |
 |---|---|---|
 | Hosting | One player hosts (listen server) over EOS P2P | No server costs. The match ends if the host leaves, and a host could cheat. |
-| Online | `OnlineSubsystemEOS` with lobbies. Disable `OnlineServicesEOS` and `OnlineServicesEOSGS`. | It fits Unreal's standard session and travel flow, and only one EOS stack should be in use. |
+| Online | `OnlineServicesEOSGS` with lobbies. `OnlineSubsystemEOS` and `OnlineServicesEOS` are disabled. | It is the only one of the three that can log in with an anonymous Device ID, and only one EOS stack should be in use. |
 | Terrain | Any mesh, made solid and split into chunks, then cut at runtime with Geometry Script | Art keeps its shape until it is hit, hollow meshes such as pipes are solid inside, and only the chunks that were hit are rebuilt. |
 | Crater shape | A round, uneven bowl dug into the surface that was hit. Radius and depth are set on the shell. | Looks like a real crater. The camera tilts down 25 degrees so that the bowls can be seen. |
 | Terrain sync | Send each crater's position, direction, radius and depth, not the mesh | Uses little bandwidth, and reconnecting players can replay the list. |
@@ -51,7 +51,8 @@ Dedicated servers would probably need a source build of the engine, because the 
 | `TerrainMesh` | Makes a mesh solid, splits it and cuts craters out of it |
 | `WindComponent` | Lives on the game state: picks, limits and replicates the wind |
 | `ArtilleryCameraManager` | Follows the active tank, then the projectile, then the impact |
-| `RoomSubsystem` | Creating, finding, joining and leaving rooms. Login will be added with EOS |
+| `RoomSubsystem` | Creating, finding, joining and leaving rooms, on the internet or the local network |
+| `FEosRooms` | Anonymous login and internet rooms through EOS |
 | `LobbyGameMode` | Host only: teams, bots, map choice and starting the match |
 | `LobbyGameState` | Room code, chosen map and bots, which everyone sees |
 | `RoomSettings` | The maps and vehicles a room offers |
@@ -89,7 +90,7 @@ These are assumptions and can be changed.
 ### Phase 0: Project setup
 - [x] Create the git repository
 - [x] Set up Git LFS for binary assets
-- [ ] Keep one EOS stack and disable the other
+- [x] Keep one EOS stack and disable the other
 - [x] Create the new code folder and a test map
 
 **Done when:** the project compiles and opens cleanly.
@@ -172,11 +173,11 @@ Comes before terrain, so there are opponents to test against. Only the basic tea
 **Done when:** players can go from menu to match and back without console commands.
 
 ### Phase 6: EOS
-- [ ] Create a product in the Epic Developer Portal and enter its credentials (done by the project owner). See [the guide](Docs/EOS_SETUP.md)
-- [ ] Login with an anonymous Device ID, so players need no Epic account
+- [x] Create a product in the Epic Developer Portal and enter its credentials (done by the project owner). See [the guide](Docs/EOS_SETUP.md)
+- [x] Login with an anonymous Device ID, so players need no Epic account (`EosRooms`)
 - [x] Create rooms and join them by code, on the local network (`RoomSubsystem`)
-- [ ] The same over EOS
-- [ ] P2P travel into the match
+- [x] The same over EOS, falling back to the local network without credentials or internet
+- [x] P2P travel into the match
 - [x] Teams, vehicles and bots chosen in the room carry over into the match
 
 **Done when:** two PCs on different networks finish a match. This needs a second PC.

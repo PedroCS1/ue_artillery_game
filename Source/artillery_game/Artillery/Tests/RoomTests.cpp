@@ -204,6 +204,57 @@ namespace
 		}
 	};
 
+	/** Opens a room, leaves it and opens another one. */
+	class FHostTwice : public FRoomCommand
+	{
+	public:
+		using FRoomCommand::FRoomCommand;
+
+		virtual bool Step() override
+		{
+			switch (StepIndex)
+			{
+			case 0:
+				Room->HostRoom();
+				return Next();
+
+			case 1:
+				// A failure to open the room to others is reported a moment later.
+				if (Lobby && !Lobby->RoomCode.IsEmpty() && Elapsed > 3.0)
+				{
+					Test.TestTrue(TEXT("The first room is open"), Room->GetMessage().IsEmpty());
+					FirstCode = Lobby->RoomCode;
+					bFirstOnline = Room->IsOnline();
+					Room->LeaveRoom();
+					return Next();
+				}
+				return false;
+
+			case 2:
+				if (!Lobby)
+				{
+					Room->HostRoom();
+					return Next();
+				}
+				return false;
+
+			default:
+				if (Lobby && !Lobby->RoomCode.IsEmpty() && Elapsed > 3.0)
+				{
+					Test.TestTrue(TEXT("The second room is open"), Room->GetMessage().IsEmpty());
+					Test.TestNotEqual(TEXT("It has a new code"), Lobby->RoomCode, FirstCode);
+					Test.TestEqual(TEXT("On the internet again, or on the local network again"), Room->IsOnline(), bFirstOnline);
+					return true;
+				}
+				return false;
+			}
+		}
+
+	private:
+		FString FirstCode;
+		bool bFirstOnline = false;
+	};
+
 	FString GetCodeFile()
 	{
 		return FPaths::ProjectSavedDir() / TEXT("RoomTestCode.txt");
@@ -296,33 +347,34 @@ namespace
 			case 0:
 				Room->JoinRoom(TEXT("AB"));
 				Test.TestFalse(TEXT("A short code is refused at once"), Room->IsBusy() || Room->GetMessage().IsEmpty());
-				Room->JoinRoom(TEXT("WRNGX"));
 				return Next();
 
 			case 1:
-				if (!Room->IsBusy())
-				{
-					Test.TestTrue(TEXT("The unknown room is reported"), Room->GetMessage().ToString().Contains(TEXT("not found")));
-					return Next();
-				}
-				return false;
-
-			case 2:
 			{
-				FString Code;
+				// Waits for the host first, so that over the internet it has logged in before this game changes the computer's ID.
 				// An older file was left by a run that was stopped. Either game may start first.
 				const double Age = IFileManager::Get().GetFileAgeSeconds(*GetCodeFile());
 				if (Age >= 0.0 && Age < StepLimit && FFileHelper::LoadFileToString(Code, *GetCodeFile()))
 				{
-					Room->JoinRoom(Code.ToLower());
+					Room->JoinRoom(TEXT("WRNGX"));
 					return Next();
 				}
 				return false;
 			}
 
+			case 2:
+				if (!Room->IsBusy())
+				{
+					Test.TestTrue(TEXT("The unknown room is reported"), Room->GetMessage().ToString().Contains(TEXT("not found")));
+					Room->JoinRoom(Code.ToLower());
+					return Next();
+				}
+				return false;
+
 			case 3:
 				if (Lobby && Controller && Me && Me->Team != ETeam::None && Lobby->PlayerArray.Num() == 2 && Lobby->Bots.Num() == 6)
 				{
+					Test.TestTrue(TEXT("Internet or local network, as asked"), Room->IsOnline() != FParse::Param(FCommandLine::Get(), TEXT("LocalRooms")));
 					Test.TestTrue(TEXT("The guest took a blue bot's place"), Me->Team == ETeam::Blue);
 					Test.TestEqual(TEXT("The guest's name"), Me->GetPlayerName(), FString(TEXT("Player 2")));
 					Test.TestEqual(TEXT("The host's map is shown"), Lobby->MapIndex, 1);
@@ -351,6 +403,9 @@ namespace
 				return false;
 			}
 		}
+
+	private:
+		FString Code;
 	};
 }
 
@@ -364,7 +419,18 @@ bool FRoomRulesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-/** Needs two copies of the game on one computer, one started with -RoomRole=Host and the other with -RoomRole=Join. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRoomTwiceTest, "Artillery.Room.Twice",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FRoomTwiceTest::RunTest(const FString& Parameters)
+{
+	AutomationOpenMap(MenuMap, true);
+	ADD_LATENT_AUTOMATION_COMMAND(FHostTwice(*this));
+	return true;
+}
+
+/** Needs two copies of the game on one computer, one started with -RoomRole=Host and the other with -RoomRole=Join.
+ * With -LocalRooms on both, they meet on the local network. Without it, over the internet, and the second needs -NewPlayerId. */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRoomTwoGamesTest, "Artillery.Room.TwoGames",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 

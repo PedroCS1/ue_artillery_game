@@ -4,8 +4,11 @@
 #include "GameFramework/Actor.h"
 #include "ProjectileBase.generated.h"
 
-class UNiagaraSystem;
+class UAudioComponent;
+class UParticleSystem;
+class UParticleSystemComponent;
 class UShellMovementComponent;
+class USoundBase;
 class USphereComponent;
 class UStaticMeshComponent;
 
@@ -72,8 +75,19 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Projectile")
 	TObjectPtr<UShellMovementComponent> Movement;
 
+	/** Runs while the shell flies. The particles already in the air fade out after the impact. */
+	UPROPERTY(VisibleAnywhere, Category = "Projectile")
+	TObjectPtr<UParticleSystemComponent> Trail;
+
+	/** Plays while the shell flies. */
+	UPROPERTY(VisibleAnywhere, Category = "Projectile")
+	TObjectPtr<UAudioComponent> FlightSound;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile")
-	TObjectPtr<UNiagaraSystem> ImpactEffect;
+	TObjectPtr<UParticleSystem> ImpactEffect;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile")
+	TObjectPtr<USoundBase> ImpactSound;
 
 	/** Distance from the middle of the crater to its rim. The rim is uneven, so this is the average. */
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (ClampMin = 0, Units = "cm"))

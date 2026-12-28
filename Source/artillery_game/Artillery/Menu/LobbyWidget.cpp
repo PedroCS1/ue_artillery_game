@@ -222,7 +222,9 @@ void ULobbyWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	}
 	const bool bHost = GetHostGameMode() != nullptr;
 
-	CodeText->SetText(FText::Format(LOCTEXT("RoomCode", "ROOM {0}"), FText::FromString(Lobby->RoomCode)));
+	const URoomSubsystem* Room = GetGameInstance()->GetSubsystem<URoomSubsystem>();
+	const FText CodeFormat = Room->IsOnline() ? LOCTEXT("RoomCode", "ROOM {0}") : LOCTEXT("LocalRoomCode", "ROOM {0} (local network only)");
+	CodeText->SetText(FText::Format(CodeFormat, FText::FromString(Lobby->RoomCode)));
 	RefreshTeam(RedColumn, *Lobby, ETeam::Red);
 	RefreshTeam(BlueColumn, *Lobby, ETeam::Blue);
 	for (int32 Index = 0; Index < MapButtons.Num(); ++Index)
@@ -240,7 +242,7 @@ void ULobbyWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	StartButton->SetIsEnabled(Problem.IsEmpty());
 
 	// A room that could not be opened to others is still good for playing with bots.
-	const FText& RoomMessage = GetGameInstance()->GetSubsystem<URoomSubsystem>()->GetMessage();
+	const FText& RoomMessage = Room->GetMessage();
 	if (!RoomMessage.IsEmpty())
 	{
 		StatusText->SetText(RoomMessage);

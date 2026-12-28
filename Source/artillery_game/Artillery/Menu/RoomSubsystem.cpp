@@ -3,9 +3,12 @@
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EosRooms.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "OnlineSessionSettings.h"
 #include "OnlineSubsystem.h"
 #include "OnlineSubsystemUtils.h"
@@ -26,6 +29,7 @@ namespace
 void URoomSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	EosRooms = MakeShared<FEosRooms>();
 	NetworkFailureHandle = GEngine->OnNetworkFailure().AddUObject(this, &URoomSubsystem::HandleNetworkFailure);
 }
 
@@ -33,6 +37,7 @@ void URoomSubsystem::Deinitialize()
 {
 	GEngine->OnNetworkFailure().Remove(NetworkFailureHandle);
 	CloseRoom();
+	EosRooms.Reset();
 	Super::Deinitialize();
 }
 
@@ -63,11 +68,55 @@ void URoomSubsystem::HostRoom()
 		return;
 	}
 	CloseRoom();
-	Message = FText::GetEmpty();
-	UGameplayStatics::OpenLevelBySoftObjectPtr(this, GetDefault<URoomSettings>()->LobbyMap, true, TEXT("listen"));
+	bBusy = true;
+	Message = LOCTEXT("Opening", "Opening the room...");
+	Login([this](bool bSuccess)
+	{
+		bOnline = bSuccess;
+		// The option makes the network driver listen on the local network instead of through EOS.
+		const TCHAR* Options = bOnline ? TEXT("listen") : TEXT("listen?bIsLanMatch");
+		UGameplayStatics::OpenLevelBySoftObjectPtr(this, GetDefault<URoomSettings>()->LobbyMap, true, Options);
+	});
+}
+
+void URoomSubsystem::Login(TFunction<void(bool)> OnDone)
+{
+	bool bCanLogin = FEosRooms::HasCredentials();
+#if !UE_BUILD_SHIPPING
+	bCanLogin = bCanLogin && !FParse::Param(FCommandLine::Get(), TEXT("LocalRooms"));
+#endif
+	if (!bCanLogin)
+	{
+		OnDone(false);
+		return;
+	}
+	EosRooms->Login(*GetWorld(), [WeakThis = TWeakObjectPtr<URoomSubsystem>(this), OnDone](bool bSuccess)
+	{
+		if (WeakThis.IsValid() && WeakThis->bBusy)
+		{
+			OnDone(bSuccess);
+		}
+	});
 }
 
 void URoomSubsystem::AdvertiseRoom(const FString& Code, int32 MaxPlayers)
+{
+	UE_LOG(LogRoom, Display, TEXT("Opening room %s %s"), *Code, bOnline ? TEXT("to the internet") : TEXT("to the local network"));
+	if (!bOnline)
+	{
+		AdvertiseOnLocalNetwork(Code, MaxPlayers);
+		return;
+	}
+	EosRooms->Create(Code, MaxPlayers, [WeakThis = TWeakObjectPtr<URoomSubsystem>(this)](bool bSuccess)
+	{
+		if (!bSuccess && WeakThis.IsValid())
+		{
+			WeakThis->Fail(LOCTEXT("CreateFailed", "The room could not be opened to other players."));
+		}
+	});
+}
+
+void URoomSubsystem::AdvertiseOnLocalNetwork(const FString& Code, int32 MaxPlayers)
 {
 	const IOnlineSessionPtr Sessions = GetSessions();
 	if (!Sessions)
@@ -83,7 +132,6 @@ void URoomSubsystem::AdvertiseRoom(const FString& Code, int32 MaxPlayers)
 	Settings.bIsLANMatch = Online::GetSubsystem(GetWorld())->GetSubsystemName() == NULL_SUBSYSTEM;
 	Settings.Set(CodeSetting, Code, EOnlineDataAdvertisementType::ViaOnlineServiceAndPing);
 
-	UE_LOG(LogRoom, Display, TEXT("Opening room %s"), *Code);
 	CreateHandle = Sessions->AddOnCreateSessionCompleteDelegate_Handle(FOnCreateSessionCompleteDelegate::CreateUObject(this, &URoomSubsystem::HandleRoomCreated));
 	Sessions->CreateSession(0, NAME_GameSession, Settings);
 }
@@ -113,16 +161,46 @@ void URoomSubsystem::JoinRoom(const FString& Code)
 		return;
 	}
 	CloseRoom();
+	bBusy = true;
+	Message = FText::Format(LOCTEXT("Searching", "Looking for room {0}..."), FText::FromString(WantedCode));
+	Login([this](bool bSuccess)
+	{
+		if (!bSuccess)
+		{
+			FindOnLocalNetwork();
+			return;
+		}
+		EosRooms->Join(WantedCode, [WeakThis = TWeakObjectPtr<URoomSubsystem>(this)](EEosJoinResult Result, const FString& Address)
+		{
+			if (!WeakThis.IsValid())
+			{
+				return;
+			}
+			switch (Result)
+			{
+			case EEosJoinResult::Joined:
+				WeakThis->bOnline = true;
+				WeakThis->TravelToRoom(Address);
+				break;
+			case EEosJoinResult::NotFound:
+				WeakThis->FindOnLocalNetwork();
+				break;
+			case EEosJoinResult::Failed:
+				WeakThis->Fail(LOCTEXT("JoinFailed", "Could not join the room."));
+				break;
+			}
+		});
+	});
+}
+
+void URoomSubsystem::FindOnLocalNetwork()
+{
 	const IOnlineSessionPtr Sessions = GetSessions();
 	if (!Sessions)
 	{
 		Fail(LOCTEXT("NoOnline", "Online play is not available."));
 		return;
 	}
-
-	bBusy = true;
-	Message = FText::Format(LOCTEXT("Searching", "Looking for room {0}..."), FText::FromString(WantedCode));
-
 	Search = MakeShared<FOnlineSessionSearch>();
 	Search->MaxSearchResults = 100;
 	Search->bIsLanQuery = Online::GetSubsystem(GetWorld())->GetSubsystemName() == NULL_SUBSYSTEM;
@@ -165,8 +243,18 @@ void URoomSubsystem::HandleRoomJoined(FName SessionName, EOnJoinSessionCompleteR
 	Sessions->ClearOnJoinSessionCompleteDelegate_Handle(JoinHandle);
 
 	FString Address;
+	if (Result != EOnJoinSessionCompleteResult::Success || !Sessions->GetResolvedConnectString(NAME_GameSession, Address))
+	{
+		Fail(LOCTEXT("JoinFailed", "Could not join the room."));
+		return;
+	}
+	TravelToRoom(Address);
+}
+
+void URoomSubsystem::TravelToRoom(const FString& Address)
+{
 	APlayerController* Player = GetGameInstance()->GetFirstLocalPlayerController();
-	if (Result != EOnJoinSessionCompleteResult::Success || !Player || !Sessions->GetResolvedConnectString(NAME_GameSession, Address))
+	if (!Player)
 	{
 		Fail(LOCTEXT("JoinFailed", "Could not join the room."));
 		return;
@@ -174,6 +262,11 @@ void URoomSubsystem::HandleRoomJoined(FName SessionName, EOnJoinSessionCompleteR
 	UE_LOG(LogRoom, Display, TEXT("Joining room %s at %s"), *WantedCode, *Address);
 	Message = LOCTEXT("Connecting", "Connecting...");
 	Player->ClientTravel(Address, TRAVEL_Absolute);
+}
+
+void URoomSubsystem::LockRoom()
+{
+	EosRooms->Lock();
 }
 
 void URoomSubsystem::HandleRoomEntered()
@@ -198,6 +291,8 @@ void URoomSubsystem::LeaveRoom()
 void URoomSubsystem::CloseRoom()
 {
 	bBusy = false;
+	bOnline = false;
+	EosRooms->Leave();
 	const IOnlineSessionPtr Sessions = GetSessions();
 	if (Sessions && Sessions->GetNamedSession(NAME_GameSession))
 	{

@@ -6,11 +6,12 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "RoomSubsystem.generated.h"
 
+class FEosRooms;
 class FOnlineSessionSearch;
 
 /**
- * Creates, finds, joins and leaves rooms through whichever online subsystem is active.
- * With the default one (NULL), rooms are only found on the local network.
+ * Creates, finds, joins and leaves rooms.
+ * They are open to the internet if this copy of the game has EOS credentials and can log in, and to the local network if not.
  */
 UCLASS()
 class URoomSubsystem : public UGameInstanceSubsystem
@@ -26,7 +27,7 @@ public:
 	/** Opens the lobby as its host. */
 	void HostRoom();
 
-	/** Looks for the room with this code and connects to it. */
+	/** Looks for the room with this code, on the internet and then on the local network, and connects to it. */
 	void JoinRoom(const FString& Code);
 
 	/** Goes back to the main menu. If this is the host, everyone else is sent back too. */
@@ -34,6 +35,9 @@ public:
 
 	/** Host only: lets others find the room. Called by the lobby once it accepts connections. */
 	void AdvertiseRoom(const FString& Code, int32 MaxPlayers);
+
+	/** Host only: the match is starting, so nobody else can find the room. */
+	void LockRoom();
 
 	/** The local player has arrived in the lobby. */
 	void HandleRoomEntered();
@@ -53,19 +57,30 @@ public:
 	/** True while looking for or connecting to a room. */
 	bool IsBusy() const { return bBusy; }
 
+	/** True if the current room is open to the internet. */
+	bool IsOnline() const { return bOnline; }
+
 private:
 	IOnlineSessionPtr GetSessions() const;
 	void Fail(const FText& Reason);
+
+	/** Logs in to EOS if this game can. Without it, rooms stay on the local network. */
+	void Login(TFunction<void(bool bSuccess)> OnDone);
+	void AdvertiseOnLocalNetwork(const FString& Code, int32 MaxPlayers);
+	void FindOnLocalNetwork();
+	void TravelToRoom(const FString& Address);
 
 	void HandleRoomCreated(FName SessionName, bool bSuccess);
 	void HandleRoomsFound(bool bSuccess);
 	void HandleRoomJoined(FName SessionName, EOnJoinSessionCompleteResult::Type Result);
 	void HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver, ENetworkFailure::Type Type, const FString& Error);
 
+	TSharedPtr<FEosRooms> EosRooms;
 	TSharedPtr<FOnlineSessionSearch> Search;
 	FString WantedCode;
 	FText Message;
 	bool bBusy = false;
+	bool bOnline = false;
 
 	FDelegateHandle CreateHandle;
 	FDelegateHandle FindHandle;

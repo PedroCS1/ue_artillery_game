@@ -4,7 +4,7 @@ An online, turn-based artillery game in the style of Worms, GunBound and DDTank,
 
 This is a study project for my portfolio. I made it to practice online games in Unreal C++. It is not a finished product, and I don't intend to make money from it.
 
-**Working now:** rooms with a code on the local network, teams of up to 4v4, bots and terrain that breaks. **Not working yet:** playing over the internet. See [PLAN.md](PLAN.md) for progress.
+**Working now:** rooms with a code, over the internet or on the local network, teams of up to 4v4, bots and terrain that breaks. See [PLAN.md](PLAN.md) for progress.
 
 ## What does not come with the download
 
@@ -34,7 +34,7 @@ You can now play alone with bots, or with other PCs on the same network. No cred
 
 ## Set up Epic Online Services
 
-Only needed to work on online play. Players never need an Epic account, but you need a free one to create the credentials.
+Only needed to play over the internet. Players never need an Epic account, but you need a free one to create the credentials.
 
 1. **Get your credentials.** Follow steps 1 to 3 of the [EOS guide](Docs/EOS_SETUP.md). You will have a Product ID, Sandbox ID, Deployment ID, Client ID and Client Secret.
 2. **Make an encryption key.** This prints 64 characters:
@@ -47,15 +47,12 @@ Only needed to work on online play. Players never need an Epic account, but you 
 
    ```ini
    [/Script/OnlineSubsystemEOS.EOSSettings]
-   DefaultArtifactName=ArtilleryGame
-   bUseEAS=False
-   bUseEOSConnect=True
    +Artifacts=(ArtifactName="ArtilleryGame",ClientId="PASTE_CLIENT_ID",ClientSecret="PASTE_CLIENT_SECRET",ProductId="PASTE_PRODUCT_ID",SandboxId="PASTE_SANDBOX_ID",DeploymentId="PASTE_DEPLOYMENT_ID",ClientEncryptionKey="PASTE_ENCRYPTION_KEY")
    ```
 
 4. **Restart the editor**, then [check that EOS accepts the values](Docs/EOS_SETUP.md#5-check-that-eos-accepts-them).
 
-> **Never commit your credentials.** Git already ignores `Config/UserEngine.ini`. Don't type the values into Project Settings, because Unreal would save them in `Config/DefaultEngine.ini`, which git does track.
+> **Never commit your credentials.** Git already ignores `Config/UserEngine.ini`. Don't put them in `Config/DefaultEngine.ini`, which git does track.
 
 ## More
 

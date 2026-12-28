@@ -1,6 +1,6 @@
 # How to create the EOS credentials
 
-This guide gets the Epic Online Services (EOS) credentials that the game needs for playing over the internet. It covers the start of Phase 6 in [PLAN.md](../PLAN.md).
+This guide gets the Epic Online Services (EOS) credentials that the game needs for playing over the internet. Without them, rooms only work on the local network.
 
 **Players do not need an Epic account.** Each PC gets an anonymous ID from EOS (a "Device ID"). Only you, the developer, need an Epic account, to use the portal.
 
@@ -15,9 +15,7 @@ At the end you will have these values saved on your PC:
 | Client Secret | Created with the client (step 2) |
 | Encryption key | You make it yourself (step 4) |
 
-> **Keep the Client Secret out of git.** This repository is public. Step 4 saves the values in a file that git ignores. Do not type them into Project Settings, because the editor saves that page to `Config/DefaultEngine.ini`, which is in git.
-
-**These values alone do not put the game online.** The game also needs login code and a few settings, listed under [What comes next](#what-comes-next). Until then, rooms keep working on the local network.
+> **Keep the Client Secret out of git.** This repository is public. Step 4 saves the values in a file that git ignores. Do not put them in `Config/DefaultEngine.ini`, which is in git.
 
 ## 1. Create the organization and product
 
@@ -63,13 +61,10 @@ If the Client ID does not start with `xyz`, you probably copied the BuildPatch T
 
    EOS uses it to encrypt files in cloud storage. The game does not use cloud storage yet, but keep the same key from now on: files saved with one key cannot be read with another.
 
-2. Create `Config/UserEngine.ini` with this text, and replace each `PASTE_...` part. Keep the quotes, and keep `+Artifacts=(...)` on one line. `bUseEAS=False` is what turns Epic accounts off.
+2. Create `Config/UserEngine.ini` with this text, and replace each `PASTE_...` part. Keep the quotes, and keep `+Artifacts=(...)` on one line.
 
    ```ini
    [/Script/OnlineSubsystemEOS.EOSSettings]
-   DefaultArtifactName=ArtilleryGame
-   bUseEAS=False
-   bUseEOSConnect=True
    +Artifacts=(ArtifactName="ArtilleryGame",ClientId="PASTE_CLIENT_ID",ClientSecret="PASTE_CLIENT_SECRET",ProductId="PASTE_PRODUCT_ID",SandboxId="PASTE_SANDBOX_ID",DeploymentId="PASTE_DEPLOYMENT_ID",ClientEncryptionKey="PASTE_ENCRYPTION_KEY")
    ```
 
@@ -79,56 +74,42 @@ If the Client ID does not start with `xyz`, you probably copied the BuildPatch T
    git check-ignore -v Config/UserEngine.ini
    ```
 
-4. Restart the editor and open **Edit > Project Settings > Plugins > Online Subsystem EOS**. Your values should be under **Artifacts**. Only look: changing anything on this page can copy the values into `DefaultEngine.ini`.
-
 Keep a copy of the encryption key somewhere safe, such as a password manager. Epic does not store it.
 
 ## 5. Check that EOS accepts them
 
-This starts the game with EOS switched on for this one run, without changing the project. If your engine or project is in another folder, change the two paths. Run it in PowerShell, wait about 30 seconds at the main menu, then close the game:
+1. Restart the editor, open the map `Content/Artillery/Maps/Lvl_MainMenu` and press **Play**.
+2. Click **PLAY**, then **CREATE A ROOM**.
 
-```powershell
-& "E:\Unreal\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe" "E:\Unreal Projects\ue_artillery_game\artillery_game.uproject" -game -windowed -ResX=1280 -ResY=720 -log=EosCheck.log "-ini:Engine:[OnlineSubsystem]:DefaultPlatformService=EOS"
-```
-
-Then run this from the project folder:
-
-```powershell
-Select-String "Saved\Logs\EosCheck.log" -Pattern "no settings found|instance for: |ErrorCode=|SDK Config Product Update"
-```
-
-- **It works** if you see `instance for: EOS` and `SDK Config Product Update Request Successful`.
-- **Something is wrong** if you see `no settings found`, `client_not_found` or `EOS_InvalidCredentials`. See [Problems](#problems).
-
-Do not try to host a room in this run. Rooms do not work over EOS until the login code exists.
+- **It works** if the top of the lobby says `ROOM` and the code, and nothing else.
+- **Something is wrong** if it also says **(local network only)**. Open **Window > Output Log**, search for `LogEosRooms`, and see [Problems](#problems).
 
 ## Testing with other people
 
 Anyone with the game can join, with no invitation to your organization and no brand review by Epic.
 
-The anonymous ID belongs to the PC, so two copies of the game on one PC would be the same player. Testing an online room takes two PCs. A player who changes PC gets a new ID, which is fine here because the game saves nothing per player.
+The anonymous ID belongs to the PC, so two copies of the game on one PC would be the same player. To test on one PC, create the room in the first copy, then start the second one with `-NewPlayerId`, which gives it a new ID. This does not work in Shipping builds. Two PCs on different internet connections are still the best test. A player who changes PC gets a new ID, which is fine here because the game saves nothing per player.
 
 ## Problems
 
 | Problem | Likely cause |
 |---|---|
-| `no settings found` and `instance for: NULL` in the log | `Config/UserEngine.ini` is missing or misnamed, or `DefaultArtifactName` and `ArtifactName` differ |
+| The room says "local network only" and the log has no `LogEosRooms` lines | `Config/UserEngine.ini` is missing, misnamed or incomplete, or the game was not restarted |
 | `client_not_found` in the log | The Client ID is wrong |
 | `EOS_ClientPolicyMissingAction` in the log | The client's policy does not allow that feature. Check that it uses `Peer2Peer` |
 | `EOS_InvalidCredentials` in the log | Client ID or Client Secret copied wrong |
-| No values under **Artifacts** in the editor | The file is not at `Config/UserEngine.ini`, or the editor was not restarted |
+| `Could not log in` with `no_connection` | The PC is offline, or a firewall blocks the game |
+| Room not found, but it exists | The two games are different versions, or one of them is on the local network only |
 
 **If the Client Secret ever reaches GitHub:** treat it as leaked, even if you delete the commit. Create a new client (steps 2 and 3), use its values, and remove the old client.
 
-## What comes next
+## How the game uses them
 
-These are code and project changes, not portal work:
-
-- [ ] Disable the `OnlineServicesEOS` and `OnlineServicesEOSGS` plugins, so that only one EOS stack is used
-- [ ] Set `DefaultPlatformService` to `EOS` in `Config/DefaultEngine.ini`, and use the EOS network driver
-- [ ] Create the PC's Device ID and log in with it before creating or joining a room. The plugin accepts this login but does not create the ID, so it needs some C++
-- [ ] Create the room as an EOS lobby in `RoomSubsystem`
-- [ ] Make packaged builds include the credentials. `UserEngine.ini` has only been checked in the editor. A game sent to players always contains its Client ID and Secret, which is why the policy in step 2 matters
+- `EosRooms.cpp` reads `Config/UserEngine.ini`, logs in with the PC's anonymous ID, and opens each room as an EOS lobby that others find by its code.
+- Players connect to the host through EOS, so nobody has to open ports on their router.
+- If there are no credentials, or the login fails, the room opens on the local network instead.
+- Unreal's `OnlineServicesEOSGS` plugin does the work. `OnlineSubsystemEOS` stays disabled, because it cannot log in with an anonymous ID.
+- **Packaged games contain the credentials**, because they cannot go online without them. Anyone can extract them, which is why the policy in step 2 matters.
 
 ## Sources
 

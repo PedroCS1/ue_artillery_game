@@ -1,13 +1,16 @@
 #include "ProjectileBase.h"
 
+#include "CascadeFunctionLibrary.h"
+#include "Components/AudioComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DestructibleTerrain.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
-#include "NiagaraFunctionLibrary.h"
+#include "Particles/ParticleSystemComponent.h"
 #include "ShellMovementComponent.h"
 #include "TimerManager.h"
 
@@ -29,6 +32,12 @@ AProjectileBase::AProjectileBase()
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	Mesh->SetupAttachment(Collision);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	Trail = CreateDefaultSubobject<UParticleSystemComponent>(TEXT("Trail"));
+	Trail->SetupAttachment(Collision);
+
+	FlightSound = CreateDefaultSubobject<UAudioComponent>(TEXT("FlightSound"));
+	FlightSound->SetupAttachment(Collision);
 
 	Movement = CreateDefaultSubobject<UShellMovementComponent>(TEXT("Movement"));
 	Movement->ProjectileGravityScale = 1.0f;
@@ -126,9 +135,15 @@ void AProjectileBase::OnRep_Impact()
 	Movement->Deactivate();
 	SetActorLocation(ImpactLocation);
 	Mesh->SetVisibility(false);
+	Trail->DeactivateSystem();
+	FlightSound->Stop();
 	if (ImpactEffect)
 	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, ImpactEffect, ImpactLocation);
+		UCascadeFunctionLibrary::SpawnEmitterAtLocation(this, ImpactEffect, ImpactLocation);
+	}
+	if (ImpactSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, ImpactLocation);
 	}
 }
 
