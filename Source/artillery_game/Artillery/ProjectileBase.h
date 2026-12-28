@@ -54,6 +54,11 @@ public:
 	/** Server only. What the shell hit, or null while it flies. */
 	AActor* GetHitActor() const { return HitActor.Get(); }
 
+	/** Damage to a tank whose nearest side is this far from the center of the explosion. Nothing from BlastRadius on. */
+	float GetDamageAt(float Distance) const;
+
+	float GetMaxDamage() const { return MaxDamage; }
+
 	bool HasImpacted() const { return bHasImpacted; }
 
 	float GetRadius() const;
@@ -89,6 +94,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile")
 	TObjectPtr<USoundBase> ImpactSound;
 
+	/** Damage at the center of the explosion. A direct hit does slightly less, because the shell explodes just outside the tank. */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (ClampMin = 0))
+	float MaxDamage = 40.0f;
+
+	/** Tanks closer than this are hurt, the shooter and their team included. The damage fades evenly with distance. */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (ClampMin = 1, Units = "cm"))
+	float BlastRadius = 250.0f;
+
 	/** Distance from the middle of the crater to its rim. The rim is uneven, so this is the average. */
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (ClampMin = 0, Units = "cm"))
 	float CraterRadius = 130.0f;
@@ -113,6 +126,9 @@ private:
 	void OnRep_LaunchState();
 
 	void ApplyLaunch();
+
+	/** Server only. */
+	void DamageTanks();
 
 	UFUNCTION()
 	void OnRep_Impact();

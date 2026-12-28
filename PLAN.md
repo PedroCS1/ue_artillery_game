@@ -75,7 +75,7 @@ These are assumptions and can be changed.
 
 - **Teams:** turns alternate blue and red, rotating through each team's living players. The host can start with fewer than 4v4 if both teams have someone.
 - **Turn:** 25 seconds. A tank can drive 8 m per turn, shown as a bar that empties as it moves. At zero it can still turn around, aim and fire.
-- **Health and damage:** 100 health, with damage falling off from the blast centre. Friendly fire and self-damage are on.
+- **Health and damage:** 100 health. Damage is 40 at the center of the explosion and fades evenly to nothing 2.5 m away. Friendly fire and self-damage are on.
 - **Score mode:** 10 minutes. The current shot finishes when time expires. An enemy kill gives +1, and a team kill or suicide gives -1. Equal scores are a draw.
 - **Respawning (Score mode):** a player returns at a safe spawn point when their next turn begins.
 - **Deathmatch:** the last team alive wins. If both teams die on the same shot, it is a draw.
@@ -136,14 +136,14 @@ Comes before terrain, so there are opponents to test against. Only the basic tea
 - [x] Bots check their shots against the changed terrain
 - [x] Test map with islands, pipes and a ramp (`Lvl_TerrainTest`)
 - [x] Playable map with one player, one bot and terrain (`Lvl_PlayerVsBot`). Its bots are set in `BP_ArtilleryGameMode_VsBot`
-- [x] Tanks that fall off the map start again (temporary, until death exists)
 
 **Done when:** after 100 craters, the host and client terrain match with no visible hitch.
 
 ### Phase 3: Damage and death
-- [ ] Health
-- [ ] Direct-hit and blast damage
-- [ ] Death from falling off the map (replaces the temporary restart)
+- [x] Health, with a bar and the player's name below every tank, and the player's own health on the HUD
+- [x] Blast damage, decided only by the distance from the center of the explosion to the tank. Set on `BP_Shell` (`MaxDamage`, `BlastRadius`)
+- [x] Death from losing all health or falling off the map. Until the game modes exist, the player returns with full health when their next turn begins
+- [x] Automated tests (`Artillery.Damage`)
 
 **Done when:** direct hits, splash damage and falls all work.
 
@@ -161,6 +161,7 @@ Comes before terrain, so there are opponents to test against. Only the basic tea
 
 ### Phase 5: Interface
 - [ ] In-match HUD
+- [x] Aim dial around the tank: reachable angles, a needle and the angle of the shot above the horizon
 - [x] Main menu map with play, credits and exit (`Lvl_MainMenu`)
 - [x] Room screen with teams, ready status, map and vehicle lists (`Lvl_Lobby`). Maps and vehicles are set in Project Settings > Game > Rooms
 - [ ] Game mode choice in the room

@@ -106,13 +106,23 @@ void AArtilleryGameMode::StartNextTurn()
 	AArtilleryPlayerState* Player = FindNextPlayer();
 	if (!Player)
 	{
-		// Everyone is respawning or has left. Look again on the next frame.
+		// Everyone has left. Look again on the next frame.
 		ScheduleNextTurn(0.0f);
 		return;
 	}
 	Player->LastTurnNumber = ++TurnNumber;
 
-	ATankPawn* Tank = CastChecked<ATankPawn>(Player->GetPawn());
+	if (!IsValid(Player->GetPawn()))
+	{
+		RestartPlayer(Player->GetOwningController());
+	}
+	ATankPawn* Tank = Cast<ATankPawn>(Player->GetPawn());
+	if (!Tank)
+	{
+		// Something blocks the place where the tank would return. The player tries again when their turn comes round.
+		ScheduleNextTurn(0.0f);
+		return;
+	}
 	ActiveTank = Tank;
 	Tank->OnDestroyed.AddDynamic(this, &AArtilleryGameMode::HandleActiveTankDestroyed);
 	Tank->GetWeapon()->OnShotFired.AddUObject(this, &AArtilleryGameMode::HandleShotFired);
@@ -178,7 +188,7 @@ AArtilleryPlayerState* AArtilleryGameMode::FindNextPlayer() const
 	for (APlayerState* Player : GameState->PlayerArray)
 	{
 		AArtilleryPlayerState* Candidate = Cast<AArtilleryPlayerState>(Player);
-		if (!Candidate || !IsValid(Cast<ATankPawn>(Candidate->GetPawn())))
+		if (!Candidate || !Candidate->GetOwningController() || Candidate->IsOnlyASpectator())
 		{
 			continue;
 		}

@@ -1,12 +1,15 @@
 #include "ArtilleryHUD.h"
 
 #include "ArtilleryGameState.h"
+#include "ArtilleryPlayerState.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
+#include "HealthComponent.h"
 #include "TankPawn.h"
 #include "WeaponComponent.h"
 #include "WindComponent.h"
@@ -17,6 +20,7 @@ void AArtilleryHUD::DrawHUD()
 
 	// Sizes are for a 1080p screen.
 	const float Scale = Canvas->ClipY / 1080.0f;
+	DrawTanks(Scale);
 	DrawWind(Scale);
 	DrawTurn(Scale);
 
@@ -29,14 +33,159 @@ void AArtilleryHUD::DrawHUD()
 	const float Width = 700.0f * Scale;
 	const float X = (Canvas->ClipX - Width) * 0.5f;
 
+	const float HealthLeft = Tank->GetHealth()->GetFraction();
+	DrawBar(TEXT("HEALTH"), HealthLeft, GetHealthColor(HealthLeft), X, Canvas->ClipY - 155.0f * Scale, Width, 18.0f * Scale, Scale);
+	DrawText(FString::FromInt(FMath::CeilToInt(Tank->GetHealth()->GetHealth())), FLinearColor::White,
+		X + Width + 20.0f * Scale, Canvas->ClipY - 155.0f * Scale, GEngine->GetMediumFont(), 1.5f * Scale);
+
 	DrawBar(TEXT("MOVE"), Tank->GetMoveFraction(), FLinearColor(0.1f, 0.6f, 1.0f), X, Canvas->ClipY - 125.0f * Scale, Width, 18.0f * Scale, Scale);
 
 	const float Power = Tank->GetWeapon()->GetPower();
 	const FLinearColor PowerColor = FMath::Lerp(FLinearColor(1.0f, 0.8f, 0.1f), FLinearColor(1.0f, 0.1f, 0.05f), Power);
 	DrawBar(TEXT("POWER"), Power, PowerColor, X, Canvas->ClipY - 85.0f * Scale, Width, 34.0f * Scale, Scale);
+}
 
-	DrawText(FString::Printf(TEXT("ANGLE %d"), FMath::RoundToInt(Tank->GetAimAngle())), FLinearColor::White,
-		X + Width + 20.0f * Scale, Canvas->ClipY - 85.0f * Scale, GEngine->GetMediumFont(), 1.5f * Scale);
+void AArtilleryHUD::DrawTanks(float Scale)
+{
+	const APlayerState* Acting = nullptr;
+	if (const AArtilleryGameState* GameState = GetWorld()->GetGameState<AArtilleryGameState>())
+	{
+		Acting = GameState->GetTurn().Phase == ETurnPhase::Acting ? GameState->GetTurn().Player.Get() : nullptr;
+	}
+	for (TActorIterator<ATankPawn> It(GetWorld()); It; ++It)
+	{
+		// The mesh is where remote tanks are smoothed. Their actor location moves in steps.
+		const FVector Center = Canvas->Project(It->GetMesh()->GetComponentLocation() + FVector(0.0, 0.0, 65.0));
+		if (Center.Z <= 0.0)
+		{
+			continue;
+		}
+		if (*It == GetOwningPawn() || (Acting && It->GetPlayerState() == Acting))
+		{
+			DrawAim(**It, FVector2D(Center), Scale);
+		}
+		DrawTankStatus(**It, FVector2D(Center), Scale);
+	}
+}
+
+void AArtilleryHUD::DrawAim(const ATankPawn& Tank, const FVector2D& Center, float Scale)
+{
+	constexpr int32 CircleSteps = 48;
+	constexpr int32 RangeSteps = 16;
+	const float Radius = 105.0f * Scale;
+
+	// Where a barrel angle points on screen. Goes through the camera, so the needle lines up with the barrel.
+	const auto GetDirection = [this, &Tank](float Angle)
+	{
+		const FTransform Launch = Tank.GetLaunchTransformAt(Angle);
+		const FVector Start = Launch.GetLocation();
+		const FVector End = Start + Launch.GetRotation().GetForwardVector() * 100.0;
+		return FVector2D(Canvas->Project(End) - Canvas->Project(Start)).GetSafeNormal();
+	};
+	const auto DrawArc = [this, &Center](const TArray<FVector2D>& Directions, float Inner, float Outer, const FLinearColor& Color)
+	{
+		TArray<FCanvasUVTri> Triangles;
+		const auto AddTriangle = [&Triangles, &Color](const FVector2D& A, const FVector2D& B, const FVector2D& C)
+		{
+			FCanvasUVTri& Triangle = Triangles.AddDefaulted_GetRef();
+			Triangle.V0_Pos = A;
+			Triangle.V1_Pos = B;
+			Triangle.V2_Pos = C;
+			Triangle.V0_Color = Triangle.V1_Color = Triangle.V2_Color = Color;
+		};
+		for (int32 Index = 1; Index < Directions.Num(); ++Index)
+		{
+			const FVector2D& From = Directions[Index - 1];
+			const FVector2D& To = Directions[Index];
+			AddTriangle(Center + From * Inner, Center + From * Outer, Center + To * Outer);
+			AddTriangle(Center + From * Inner, Center + To * Outer, Center + To * Inner);
+		}
+		FCanvasTriangleItem Arc(Triangles, GWhiteTexture);
+		Arc.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Arc);
+	};
+
+	TArray<FVector2D> Circle;
+	for (int32 Step = 0; Step <= CircleSteps; ++Step)
+	{
+		const double Angle = UE_DOUBLE_TWO_PI * Step / CircleSteps;
+		Circle.Emplace(FMath::Cos(Angle), FMath::Sin(Angle));
+	}
+	DrawArc(Circle, 0.0f, Radius, FLinearColor(1.0f, 1.0f, 1.0f, 0.18f));
+	DrawArc(Circle, Radius, Radius + 2.0f * Scale, FLinearColor(1.0f, 1.0f, 1.0f, 0.6f));
+
+	TArray<FVector2D> Range;
+	for (int32 Step = 0; Step <= RangeSteps; ++Step)
+	{
+		Range.Add(GetDirection(FMath::Lerp(Tank.GetMinAimAngle(), Tank.GetMaxAimAngle(), static_cast<float>(Step) / RangeSteps)));
+	}
+	DrawArc(Range, Radius * 0.55f, Radius, FLinearColor(0.05f, 0.9f, 0.15f, 0.55f));
+
+	const FVector2D Aim = GetDirection(Tank.GetDisplayedAimAngle());
+	const FVector2D Side = FVector2D(-Aim.Y, Aim.X) * 4.0 * Scale;
+	const FVector2D Base = Center + Aim * Radius * 0.45;
+	FCanvasTriangleItem Needle(Base + Side, Base - Side, Center + Aim * Radius, GWhiteTexture);
+	Needle.SetColor(FLinearColor(1.0f, 0.02f, 0.02f));
+	Canvas->DrawItem(Needle);
+
+	// The angle above the horizon, which is what decides the shot. On a slope it differs from the barrel's own angle.
+	const float ShotAngle = Tank.GetLaunchTransformAt(Tank.GetDisplayedAimAngle()).Rotator().Pitch;
+	DrawOutlinedText(FString::FromInt(FMath::RoundToInt(ShotAngle)), FLinearColor::White,
+		Center + FVector2D(0.78, 0.5) * Radius, GEngine->GetLargeFont(), 2.0f * Scale);
+}
+
+void AArtilleryHUD::DrawTankStatus(const ATankPawn& Tank, const FVector2D& Center, float Scale)
+{
+	constexpr int32 LongestName = 16;
+	const float Width = 130.0f * Scale;
+	const float Height = 10.0f * Scale;
+	const float Border = 2.0f * Scale;
+	const float X = Center.X - Width * 0.5f;
+	const float Y = Center.Y + 78.0f * Scale;
+
+	const float HealthLeft = Tank.GetHealth()->GetFraction();
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.7f), X - Border, Y - Border, Width + 2.0f * Border, Height + 2.0f * Border);
+	DrawRect(GetHealthColor(HealthLeft), X, Y, Width * HealthLeft, Height);
+
+	const AArtilleryPlayerState* Player = Tank.GetPlayerState<AArtilleryPlayerState>();
+	if (!Player)
+	{
+		return;
+	}
+	FString Name = Player->GetPlayerName();
+	if (Name.Len() > LongestName)
+	{
+		Name = Name.Left(LongestName - 2) + TEXT("..");
+	}
+	UFont* Font = GEngine->GetMediumFont();
+	const float TextScale = 1.5f * Scale;
+	float TextWidth = 0.0f;
+	float TextHeight = 0.0f;
+	GetTextSize(Name, TextWidth, TextHeight, Font, TextScale);
+
+	// A block in the team's color, then the name.
+	const float Margin = 5.0f * Scale;
+	const float Total = TextHeight + 2.0f * Margin + TextWidth;
+	const float Left = Center.X - Total * 0.5f;
+	const float Top = Y + Height + 5.0f * Scale;
+	const FLinearColor TeamColor = Player->Team == ETeam::Red ? FLinearColor(1.0f, 0.1f, 0.05f) : FLinearColor(0.1f, 0.6f, 1.0f);
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.7f), Left, Top, Total, TextHeight);
+	DrawRect(TeamColor, Left, Top, TextHeight, TextHeight);
+	DrawText(Name, FLinearColor::White, Left + TextHeight + Margin, Top, Font, TextScale);
+}
+
+void AArtilleryHUD::DrawOutlinedText(const FString& Text, const FLinearColor& Color, const FVector2D& Position, UFont* Font, float TextScale)
+{
+	FCanvasTextItem Item(Position, FText::FromString(Text), Font, Color);
+	Item.Scale = FVector2D(TextScale);
+	Item.bOutlined = true;
+	Item.OutlineColor = FLinearColor::Black;
+	Canvas->DrawItem(Item);
+}
+
+FLinearColor AArtilleryHUD::GetHealthColor(float Fraction)
+{
+	return FMath::Lerp(FLinearColor(1.0f, 0.1f, 0.05f), FLinearColor(0.1f, 0.8f, 0.15f), Fraction);
 }
 
 void AArtilleryHUD::DrawWind(float Scale)
@@ -128,7 +277,7 @@ void AArtilleryHUD::DrawTurn(float Scale)
 	float Height = 0.0f;
 	GetTextSize(Text, Width, Height, Font, TextScale);
 	const float X = (Canvas->ClipX - Width) * 0.5f;
-	const float Y = Canvas->ClipY - 150.0f * Scale - Height;
+	const float Y = Canvas->ClipY - 180.0f * Scale - Height;
 	const float Margin = 14.0f * Scale;
 	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.7f), X - Margin, Y, Width + 2.0f * Margin, Height);
 	DrawText(Text, Color, X, Y, Font, TextScale);

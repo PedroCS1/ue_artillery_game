@@ -5,7 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "Engine/World.h"
-#include "GameFramework/GameModeBase.h"
+#include "HealthComponent.h"
 #include "InputActionValue.h"
 #include "Net/UnrealNetwork.h"
 #include "TankMovementComponent.h"
@@ -49,6 +49,7 @@ ATankPawn::ATankPawn(const FObjectInitializer& ObjectInitializer)
 	Muzzle->SetupAttachment(BarrelPivot);
 
 	Weapon = CreateDefaultSubobject<UWeaponComponent>(TEXT("Weapon"));
+	Health = CreateDefaultSubobject<UHealthComponent>(TEXT("Health"));
 }
 
 void ATankPawn::BeginPlay()
@@ -58,16 +59,27 @@ void ATankPawn::BeginPlay()
 	BarrelPivot->SetRelativeRotation(FRotator(DisplayedAimAngle, 0.0f, 0.0f));
 }
 
-void ATankPawn::FellOutOfWorld(const UDamageType& DamageType)
+float ATankPawn::TakeDamage(float Damage, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
-	AController* Driver = GetController();
-	Super::FellOutOfWorld(DamageType);
-
-	// Until there is death, a tank that falls off the map simply starts again.
-	if (HasAuthority() && Driver)
+	const float Allowed = Super::TakeDamage(Damage, DamageEvent, EventInstigator, DamageCauser);
+	if (!HasAuthority() || Health->IsDead())
 	{
-		GetWorld()->GetAuthGameMode()->RestartPlayer(Driver);
+		return 0.0f;
 	}
+	const float Lost = Health->ApplyDamage(Allowed);
+	if (Health->IsDead())
+	{
+		Destroy();
+	}
+	return Lost;
+}
+
+float ATankPawn::GetDistanceToPoint(const FVector& Point) const
+{
+	const UCapsuleComponent* Capsule = GetCapsuleComponent();
+	const FVector Center = Capsule->GetComponentLocation();
+	const FVector ToEnd = Capsule->GetUpVector() * Capsule->GetScaledCapsuleHalfHeight_WithoutHemisphere();
+	return FMath::Max(FMath::PointDistToSegment(Point, Center - ToEnd, Center + ToEnd) - Capsule->GetScaledCapsuleRadius(), 0.0);
 }
 
 void ATankPawn::StartTurn()

@@ -12,6 +12,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Particles/ParticleSystemComponent.h"
 #include "ShellMovementComponent.h"
+#include "TankPawn.h"
 #include "TimerManager.h"
 
 AProjectileBase::AProjectileBase()
@@ -119,10 +120,28 @@ void AProjectileBase::HandleStop(const FHitResult& Hit)
 	ImpactLocation = GetActorLocation();
 	bHasImpacted = true;
 	ADestructibleTerrain::Explode(*GetWorld(), Hit, CraterRadius, CraterDepth);
+	DamageTanks();
 	OnRep_Impact();
 	ForceNetUpdate();
 	SetLifeSpan(ImpactViewTime);
 	OnFinished.Broadcast();
+}
+
+float AProjectileBase::GetDamageAt(float Distance) const
+{
+	return MaxDamage * FMath::Clamp(1.0f - Distance / BlastRadius, 0.0f, 1.0f);
+}
+
+void AProjectileBase::DamageTanks()
+{
+	for (TActorIterator<ATankPawn> It(GetWorld()); It; ++It)
+	{
+		const float Damage = GetDamageAt(It->GetDistanceToPoint(ImpactLocation));
+		if (Damage > 0.0f)
+		{
+			UGameplayStatics::ApplyDamage(*It, Damage, GetInstigatorController(), this, nullptr);
+		}
+	}
 }
 
 void AProjectileBase::OnRep_Impact()

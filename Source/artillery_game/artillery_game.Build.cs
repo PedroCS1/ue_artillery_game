@@ -9,6 +9,9 @@ public class artillery_game : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
+		// Merging files would make names clash: EosRooms.cpp opens the UE::Online namespace, and the tests reuse helper names.
+		bUseUnity = false;
+
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core",
 			"CoreUObject",

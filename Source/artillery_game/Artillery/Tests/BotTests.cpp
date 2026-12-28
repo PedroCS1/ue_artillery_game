@@ -7,6 +7,7 @@
 #include "BotController.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "HealthComponent.h"
 #include "ProjectileBase.h"
 #include "TankPawn.h"
 #include "Tests/AutomationCommon.h"
@@ -46,6 +47,12 @@ namespace
 				FMath::RandInit(Seed);
 				FMath::SRandInit(Seed);
 				GameMode->FillWithBots(Difficulty);
+			}
+
+			// The test needs to see what each shell hit, so no tank may be destroyed.
+			for (TActorIterator<ATankPawn> It(World); It; ++It)
+			{
+				It->GetHealth()->Restore();
 			}
 
 			for (TActorIterator<AProjectileBase> It(World); It; ++It)

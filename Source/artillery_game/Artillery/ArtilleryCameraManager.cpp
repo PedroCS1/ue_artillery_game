@@ -9,7 +9,8 @@
 void AArtilleryCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime)
 {
 	// The controller is the view target until it has a pawn. Following it would start the camera in the wrong place.
-	if (!IsValid(OutVT.Target) || OutVT.Target->IsA<AController>())
+	// It is again after the player's tank is destroyed, but by then the camera knows where to be.
+	if (!bHasFollowLocation && (!IsValid(OutVT.Target) || OutVT.Target->IsA<AController>()))
 	{
 		Super::UpdateViewTarget(OutVT, DeltaTime);
 		return;

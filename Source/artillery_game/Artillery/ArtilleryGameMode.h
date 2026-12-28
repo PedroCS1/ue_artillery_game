@@ -16,6 +16,7 @@ enum class ETurnPhase : uint8;
  *
  * One tank plays at a time. Its turn ends when its time runs out or when it shoots. After a shot, the next turn
  * waits until the shell has hit something or destroyed itself, and then for NextTurnDelay.
+ * A destroyed tank returns with full health when its player's next turn begins.
  * Bots can be added at match start with the options ?EasyBots=1?MediumBots=1?HardBots=1.
  * A room chooses their teams as well, with ?RedBots=Easy,Hard?BlueBots=Medium. The other bot options are then ignored.
  */
@@ -92,7 +93,7 @@ private:
 	UFUNCTION()
 	void HandleActiveTankDestroyed(AActor* Tank);
 
-	/** Teams alternate, and within a team whoever has waited longest is next. Null if nobody has a tank. */
+	/** Teams alternate, and within a team whoever has waited longest is next. Includes players whose tank was destroyed. Null if nobody is playing. */
 	AArtilleryPlayerState* FindNextPlayer() const;
 
 	/** The tank that can act now. Null once it has shot or run out of time. */

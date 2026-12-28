@@ -4,6 +4,7 @@
 #include "GameFramework/Character.h"
 #include "TankPawn.generated.h"
 
+class UHealthComponent;
 class UInputAction;
 class UStaticMeshComponent;
 class UWeaponComponent;
@@ -37,7 +38,13 @@ public:
 	ATankPawn(const FObjectInitializer& ObjectInitializer);
 
 	virtual void Tick(float DeltaSeconds) override;
-	virtual void FellOutOfWorld(const UDamageType& DamageType) override;
+
+	/** Server only. A tank with no health left is destroyed. The game mode brings its player back. */
+	virtual float TakeDamage(float Damage, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
+
+	/** Distance from the tank's collision to a point. 0 inside it. */
+	float GetDistanceToPoint(const FVector& Point) const;
+
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -52,6 +59,9 @@ public:
 	/** Barrel angle in degrees above the hull. */
 	UFUNCTION(BlueprintPure, Category = "Tank")
 	float GetAimAngle() const { return AimAngle; }
+
+	/** The angle the barrel is drawn at. For remote tanks it follows the real one smoothly. */
+	float GetDisplayedAimAngle() const { return DisplayedAimAngle; }
 
 	float GetMinAimAngle() const { return MinAimAngle; }
 	float GetMaxAimAngle() const { return MaxAimAngle; }
@@ -87,6 +97,7 @@ public:
 	float GetMoveFraction() const { return MovementLeft / MovementPerTurn; }
 
 	UWeaponComponent* GetWeapon() const { return Weapon; }
+	UHealthComponent* GetHealth() const { return Health; }
 
 	/** Sends the current aim now instead of waiting for the next scheduled update. */
 	void FlushAimToServer();
@@ -113,6 +124,9 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tank")
 	TObjectPtr<UWeaponComponent> Weapon;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tank")
+	TObjectPtr<UHealthComponent> Health;
 
 	/** How far the tank can drive each turn. */
 	UPROPERTY(EditDefaultsOnly, Category = "Tank|Movement", meta = (ClampMin = 1, Units = "cm"))
