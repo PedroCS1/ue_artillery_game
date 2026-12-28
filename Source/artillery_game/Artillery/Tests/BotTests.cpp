@@ -4,6 +4,7 @@
 
 #include "ArtilleryGameMode.h"
 #include "ArtilleryPlayerState.h"
+#include "BotController.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "ProjectileBase.h"
@@ -37,12 +38,27 @@ namespace
 			{
 				bFilled = true;
 				StartTime = World->GetTimeSeconds();
+
+				// Fast test runs start from a fixed seed, which would repeat the same match every time.
+				const int32 Seed = static_cast<int32>(FPlatformTime::Cycles());
+				Test.AddInfo(FString::Printf(TEXT("Random seed %d"), Seed));
+				FMath::RandInit(Seed);
+				FMath::SRandInit(Seed);
 				GameMode->FillWithBots(Difficulty);
 			}
 
 			for (TActorIterator<AProjectileBase> It(World); It; ++It)
 			{
-				Flying.Add(*It);
+				// A bot that cannot reach anyone fires as near as it can. That says nothing about its aim.
+				const ABotController* Bot = Cast<ABotController>(It->GetInstigatorController());
+				if (Bot && !Seen.Contains(*It))
+				{
+					Seen.Add(*It);
+					if (Bot->HadShotAtTarget())
+					{
+						Flying.Add(*It);
+					}
+				}
 			}
 			for (auto It = Flying.CreateIterator(); It; ++It)
 			{
@@ -53,14 +69,10 @@ namespace
 					++Shots;
 					It.RemoveCurrent();
 				}
-				else if (Shell->HasImpacted() && !Counted.Contains(Shell))
+				else if (Shell->HasImpacted())
 				{
-					Counted.Add(Shell);
 					++Shots;
 					Hits += HitEnemy(*Shell) ? 1 : 0;
-				}
-				if (Shell && Counted.Contains(Shell))
-				{
 					It.RemoveCurrent();
 				}
 			}
@@ -95,7 +107,7 @@ namespace
 		FAutomationTestBase& Test;
 		EBotDifficulty Difficulty;
 		TSet<TWeakObjectPtr<AProjectileBase>> Flying;
-		TSet<TWeakObjectPtr<const AProjectileBase>> Counted;
+		TSet<TWeakObjectPtr<AProjectileBase>> Seen;
 		bool bFilled = false;
 		double StartTime = 0.0;
 		int32 Shots = 0;

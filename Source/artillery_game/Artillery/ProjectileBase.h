@@ -75,6 +75,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile")
 	TObjectPtr<UNiagaraSystem> ImpactEffect;
 
+	/** Distance from the middle of the crater to its rim. The rim is uneven, so this is the average. */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (ClampMin = 0, Units = "cm"))
+	float CraterRadius = 130.0f;
+
+	/** How deep the crater is in the middle. The deeper it is for its radius, the steeper its walls, and tanks get stuck in steep craters. */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (ClampMin = 0, Units = "cm"))
+	float CraterDepth = 45.0f;
+
 	/** How long the impact stays in view before the shell is removed. */
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (ClampMin = 0.1, Units = "s"))
 	float ImpactViewTime = 1.0f;

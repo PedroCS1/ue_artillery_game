@@ -24,6 +24,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Side Camera", meta = (Units = "cm"))
 	float HeightOffset = 200.0f;
 
+	/** How far the camera tilts down, so that craters and the tanks in them stay visible. 0 is a flat side view. */
+	UPROPERTY(EditDefaultsOnly, Category = "Side Camera", meta = (ClampMin = 0, ClampMax = 80, Units = "deg"))
+	float DownwardTilt = 25.0f;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Side Camera", meta = (ClampMin = 10, ClampMax = 120, Units = "deg"))
 	float FieldOfView = 55.0f;
 

@@ -22,8 +22,8 @@ void AArtilleryCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float DeltaT
 		: TargetLocation;
 	bHasFollowLocation = true;
 
-	OutVT.POV.Location = FollowLocation + FVector(0.0, Distance, HeightOffset);
-	OutVT.POV.Rotation = FRotator(0.0f, -90.0f, 0.0f);
+	OutVT.POV.Rotation = FRotator(-DownwardTilt, -90.0f, 0.0f);
+	OutVT.POV.Location = FollowLocation + FVector(0.0, 0.0, HeightOffset) - OutVT.POV.Rotation.Vector() * Distance;
 	OutVT.POV.FOV = FieldOfView;
 }
 

@@ -19,7 +19,13 @@ public:
 
 	void SetSettings(const FBotSettings& NewSettings) { Settings = NewSettings; }
 
+	/** False if nothing could hit the enemy this turn, so the bot only fired as near as it could. */
+	bool HadShotAtTarget() const { return bHasShotAtTarget; }
+
 	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void OnPossess(APawn* InPawn) override;
 
 private:
 	void BeginTurn();
@@ -37,6 +43,7 @@ private:
 
 	bool bTurnStarted = false;
 	bool bWillMiss = false;
+	bool bHasShotAtTarget = false;
 	int32 DriveStepsLeft = 0;
 	double ThinkUntil = 0.0;
 	double DriveUntil = 0.0;

@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/GameModeBase.h"
 #include "InputActionValue.h"
 #include "Net/UnrealNetwork.h"
 #include "TankMovementComponent.h"
@@ -61,6 +62,18 @@ void ATankPawn::BeginPlay()
 		// Until there is a turn system, a tank's turn simply restarts once its shot is over.
 		Weapon->OnShotFinished.AddUObject(this, &ATankPawn::StartTurn);
 		StartTurn();
+	}
+}
+
+void ATankPawn::FellOutOfWorld(const UDamageType& DamageType)
+{
+	AController* Driver = GetController();
+	Super::FellOutOfWorld(DamageType);
+
+	// Until there is death, a tank that falls off the map simply starts again.
+	if (HasAuthority() && Driver)
+	{
+		GetWorld()->GetAuthGameMode()->RestartPlayer(Driver);
 	}
 }
 

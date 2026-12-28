@@ -2,6 +2,7 @@
 
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "DestructibleTerrain.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -108,6 +109,7 @@ void AProjectileBase::HandleStop(const FHitResult& Hit)
 	HitActor = Hit.GetActor();
 	ImpactLocation = GetActorLocation();
 	bHasImpacted = true;
+	ADestructibleTerrain::Explode(*GetWorld(), Hit, CraterRadius, CraterDepth);
 	OnRep_Impact();
 	ForceNetUpdate();
 	SetLifeSpan(ImpactViewTime);

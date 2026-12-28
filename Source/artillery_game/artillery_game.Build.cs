@@ -23,7 +23,7 @@ public class artillery_game : ModuleRules
 			"Slate"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "RenderCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "RenderCore", "GeometryCore", "GeometryFramework", "GeometryScriptingCore" });
 
 		PublicIncludePaths.AddRange(new string[] {
 			"artillery_game",

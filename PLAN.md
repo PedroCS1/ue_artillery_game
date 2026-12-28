@@ -26,8 +26,9 @@ A full multiplayer match should work locally first, then be connected to EOS. Ev
 |---|---|---|
 | Hosting | One player hosts (listen server) over EOS P2P | No server costs. The match ends if the host leaves, and a host could cheat. |
 | Online | `OnlineSubsystemEOS` with lobbies. Disable `OnlineServicesEOS` and `OnlineServicesEOSGS`. | It fits Unreal's standard session and travel flow, and only one EOS stack should be in use. |
-| Terrain | A 2D solid/empty grid, turned into a 3D mesh in chunks | Craters are cheap, and only the chunks that were hit are rebuilt. |
-| Terrain sync | Send each crater's position and radius, not the mesh | Uses little bandwidth, and reconnecting players can replay the list. |
+| Terrain | Any mesh, made solid and split into chunks, then cut at runtime with Geometry Script | Art keeps its shape until it is hit, hollow meshes such as pipes are solid inside, and only the chunks that were hit are rebuilt. |
+| Crater shape | A round, uneven bowl dug into the surface that was hit. Radius and depth are set on the shell. | Looks like a real crater. The camera tilts down 25 degrees so that the bowls can be seen. |
+| Terrain sync | Send each crater's position, direction, radius and depth, not the mesh | Uses little bandwidth, and reconnecting players can replay the list. |
 | Tank | `ACharacter` locked to the side-view plane | Networked movement, slopes and falling are already built in. |
 | Projectile | The server simulates gravity and decides hits. Clients show visuals. | Everyone sees the same result. |
 | Code | All logic in C++. Blueprints only hold settings and asset references, with no graphs. | Easier to test and review. |
@@ -46,7 +47,8 @@ Dedicated servers would probably need a source build of the engine, because the 
 | `WeaponComponent` | Charging and firing |
 | `ProjectileBase` | Flight, impact and explosion |
 | `WeaponData` | Damage, blast radius, crater size and speed |
-| `DestructibleTerrain` | Grid, chunk meshes, collision and crater list |
+| `DestructibleTerrain` | One piece of terrain made from any mesh: chunks, collision and crater list |
+| `TerrainMesh` | Makes a mesh solid, splits it and cuts craters out of it |
 | `WindComponent` | Lives on the game state: picks, limits and replicates the wind |
 | `ArtilleryCameraManager` | Follows the active tank, then the projectile, then the impact |
 | `OnlineSessionSubsystem` | Login, and creating, finding, joining and leaving rooms |
@@ -118,17 +120,25 @@ Comes before terrain, so there are opponents to test against. Only the basic tea
 **Done when:** with a clear shot in range, a Hard bot hits a still tank every time in any wind, Easy and Medium miss at about their set rates, and a second client sees the same bots and shots.
 
 ### Phase 2: Destructible terrain
-- [ ] Terrain grid and chunked mesh
-- [ ] Collision that updates after each crater
-- [ ] Crater replication, including players who join late
-- [ ] Bots check their shots against the changed terrain
+- [x] Terrain actor that accepts any mesh, turned and scaled freely, floating or not
+- [x] Hollow meshes made solid, so holes never show an empty inside
+- [x] Mesh split into chunks
+- [x] Collision that updates after each crater
+- [x] Craters are uneven 3D bowls with a set radius and depth (`BP_Shell`), and the camera tilts down to show them
+- [x] Automated test that a tank can drive out of a single crater (`Artillery.Terrain.DriveOut`)
+- [x] Craters are traps: a tank can drive out of a single crater, but steep holes from repeated hits can hold it. Every shot digs the same crater, and nothing helps players build a way out
+- [x] Crater replication, including players who join late
+- [x] Bots check their shots against the changed terrain
+- [x] Test map with islands, pipes and a ramp (`Lvl_TerrainTest`)
+- [x] Playable map with one player, one bot and terrain (`Lvl_PlayerVsBot`). Its bots are set in `BP_ArtilleryGameMode_VsBot`
+- [x] Tanks that fall off the map start again (temporary, until death exists)
 
 **Done when:** after 100 craters, the host and client terrain match with no visible hitch.
 
 ### Phase 3: Damage and death
 - [ ] Health
 - [ ] Direct-hit and blast damage
-- [ ] Death from falling off the map
+- [ ] Death from falling off the map (replaces the temporary restart)
 
 **Done when:** direct hits, splash damage and falls all work.
 

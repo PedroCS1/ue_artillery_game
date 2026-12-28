@@ -42,6 +42,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Bots")
 	FBotSettings HardBot;
 
+	/** How many bots of each level join when the match starts. The match options replace these numbers. */
+	UPROPERTY(EditDefaultsOnly, Category = "Bots")
+	TMap<EBotDifficulty, int32> StartingBots;
+
 	/** Most tanks in a match, players and bots together. */
 	UPROPERTY(EditDefaultsOnly, Category = "Match", meta = (ClampMin = 2))
 	int32 MaxTanks = 8;
@@ -49,7 +53,4 @@ protected:
 private:
 	/** Puts a player or bot in the smaller team. */
 	void AssignTeam(const AController& Controller);
-
-	/** Bots requested in the match options. */
-	TMap<EBotDifficulty, int32> StartingBots;
 };

@@ -87,6 +87,12 @@ void ABotController::Tick(float DeltaSeconds)
 	}
 }
 
+void ABotController::OnPossess(APawn* InPawn)
+{
+	Super::OnPossess(InPawn);
+	bTurnStarted = false;
+}
+
 void ABotController::BeginTurn()
 {
 	bTurnStarted = true;
@@ -100,6 +106,7 @@ void ABotController::BeginTurn()
 bool ABotController::MakePlan(const ATankPawn& Tank, const ATankPawn& Target)
 {
 	Plan = BallisticSolver::FindHit(Tank, Target);
+	bHasShotAtTarget = Plan.IsSet();
 	if (!Plan)
 	{
 		if (DriveStepsLeft > 0 && Tank.CanDrive())

@@ -20,14 +20,16 @@ AArtilleryGameMode::AArtilleryGameMode()
 	EasyBot.MissChance = 0.5f;
 	MediumBot.MissChance = 0.2f;
 	HardBot.MissChance = 0.0f;
+
+	StartingBots = { { EBotDifficulty::Easy, 0 }, { EBotDifficulty::Medium, 0 }, { EBotDifficulty::Hard, 0 } };
 }
 
 void AArtilleryGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
-	StartingBots.Add(EBotDifficulty::Easy, UGameplayStatics::GetIntOption(Options, TEXT("EasyBots"), 0));
-	StartingBots.Add(EBotDifficulty::Medium, UGameplayStatics::GetIntOption(Options, TEXT("MediumBots"), 0));
-	StartingBots.Add(EBotDifficulty::Hard, UGameplayStatics::GetIntOption(Options, TEXT("HardBots"), 0));
+	StartingBots.Add(EBotDifficulty::Easy, UGameplayStatics::GetIntOption(Options, TEXT("EasyBots"), StartingBots.FindRef(EBotDifficulty::Easy)));
+	StartingBots.Add(EBotDifficulty::Medium, UGameplayStatics::GetIntOption(Options, TEXT("MediumBots"), StartingBots.FindRef(EBotDifficulty::Medium)));
+	StartingBots.Add(EBotDifficulty::Hard, UGameplayStatics::GetIntOption(Options, TEXT("HardBots"), StartingBots.FindRef(EBotDifficulty::Hard)));
 }
 
 void AArtilleryGameMode::PostLogin(APlayerController* NewPlayer)
