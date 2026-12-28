@@ -48,8 +48,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Tank")
 	float GetAimAngle() const { return AimAngle; }
 
+	float GetMinAimAngle() const { return MinAimAngle; }
+	float GetMaxAimAngle() const { return MaxAimAngle; }
+
+	/** Moves the barrel towards an angle at its normal speed. Call every frame. True once it is exactly there. */
+	bool AimTowards(float Angle);
+
 	/** Where a shot leaves the barrel, and its direction. Always inside the side-view plane, even while turning around. */
-	FTransform GetLaunchTransform() const;
+	FTransform GetLaunchTransform() const { return GetLaunchTransformAt(AimAngle); }
+
+	/** The same, as if the barrel were at another angle. */
+	FTransform GetLaunchTransformAt(float Angle) const;
+
+	/** Stopped, fully turned and resting on the slope, so a planned shot will still be right when it is fired. */
+	bool IsSettled() const;
 
 	/** Server only: refills movement and allows another shot. */
 	void StartTurn();
@@ -145,4 +157,5 @@ private:
 	float LastSentAimAngle = 20.0f;
 	double NextAimSendTime = 0.0;
 	float DisplayedAimAngle = 20.0f;
+	bool bHullSettled = false;
 };

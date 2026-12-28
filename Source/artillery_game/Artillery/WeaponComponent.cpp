@@ -18,20 +18,21 @@ void UWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 
 	if (State == EWeaponState::Charging && CastChecked<APawn>(GetOwner())->IsLocallyControlled())
 	{
-		Power = FMath::Min(Power + DeltaTime / ChargeTime, 1.0f);
-		if (Power >= 1.0f)
+		Power = FMath::Min(Power + DeltaTime / ChargeTime, ChargeLimit);
+		if (Power >= ChargeLimit)
 		{
 			ReleaseCharge();
 		}
 	}
 }
 
-void UWeaponComponent::StartCharge()
+void UWeaponComponent::StartCharge(float FireAtPower)
 {
 	if (State == EWeaponState::Ready)
 	{
 		State = EWeaponState::Charging;
 		Power = 0.0f;
+		ChargeLimit = FMath::Clamp(FireAtPower, 0.0f, 1.0f);
 		if (!GetOwner()->HasAuthority())
 		{
 			ServerStartCharge();
@@ -80,11 +81,21 @@ void UWeaponComponent::ServerFire_Implementation(float FiredPower)
 	SpawnProjectile();
 }
 
+float UWeaponComponent::GetShellRadius() const
+{
+	return ProjectileClass.GetDefaultObject()->GetRadius();
+}
+
+float UWeaponComponent::GetShellGravityScale() const
+{
+	return ProjectileClass.GetDefaultObject()->GetGravityScale();
+}
+
 void UWeaponComponent::SpawnProjectile()
 {
 	ATankPawn* Tank = CastChecked<ATankPawn>(GetOwner());
 	const FTransform Muzzle = Tank->GetLaunchTransform();
-	const float Speed = FMath::Lerp(MinLaunchSpeed, MaxLaunchSpeed, Power);
+	const float Speed = GetLaunchSpeed(Power);
 
 	AProjectileBase* Projectile = GetWorld()->SpawnActorDeferred<AProjectileBase>(
 		ProjectileClass, Muzzle, Tank, Tank, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);

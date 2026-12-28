@@ -3,6 +3,8 @@
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
 #include "ProjectileBase.h"
+#include "TankPawn.h"
+#include "WeaponComponent.h"
 
 void AArtilleryCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime)
 {
@@ -13,10 +15,10 @@ void AArtilleryCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float DeltaT
 		return;
 	}
 
-	const AActor* Shot = FindOwnShot();
+	const AActor* Shot = FindShotToFollow(DeltaTime);
 	const FVector TargetLocation = (Shot ? Shot : OutVT.Target.Get())->GetActorLocation();
 	FollowLocation = bHasFollowLocation
-		? FMath::VInterpTo(FollowLocation, TargetLocation, DeltaTime, FollowSpeed)
+		? FMath::VInterpTo(FollowLocation, TargetLocation, DeltaTime, Shot ? ShotFollowSpeed : FollowSpeed)
 		: TargetLocation;
 	bHasFollowLocation = true;
 
@@ -25,14 +27,42 @@ void AArtilleryCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float DeltaT
 	OutVT.POV.FOV = FieldOfView;
 }
 
-const AActor* AArtilleryCameraManager::FindOwnShot() const
+const AActor* AArtilleryCameraManager::FindShotToFollow(float DeltaTime)
 {
+	IdleTime = IsPlayerActing() ? 0.0f : IdleTime + DeltaTime;
+
+	const AActor* OtherShot = nullptr;
 	for (TActorIterator<AProjectileBase> It(GetWorld()); It; ++It)
 	{
 		if (It->GetInstigator() && It->GetInstigator() == ViewTarget.Target)
 		{
 			return *It;
 		}
+		if (!It->HasImpacted())
+		{
+			OtherShot = *It;
+		}
 	}
-	return nullptr;
+
+	if (IdleTime < IdleTimeToWatchOthers)
+	{
+		WatchedShot = nullptr;
+	}
+	else if (!WatchedShot.IsValid())
+	{
+		WatchedShot = OtherShot;
+	}
+	return WatchedShot.Get();
+}
+
+bool AArtilleryCameraManager::IsPlayerActing()
+{
+	const ATankPawn* Tank = Cast<ATankPawn>(ViewTarget.Target);
+	if (!Tank)
+	{
+		return false;
+	}
+	const bool bAimed = Tank->GetAimAngle() != LastAimAngle;
+	LastAimAngle = Tank->GetAimAngle();
+	return bAimed || !Tank->GetVelocity().IsNearlyZero(1.0) || Tank->GetWeapon()->GetState() == EWeaponState::Charging;
 }

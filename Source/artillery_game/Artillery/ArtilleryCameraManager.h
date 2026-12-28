@@ -4,7 +4,11 @@
 #include "Camera/PlayerCameraManager.h"
 #include "ArtilleryCameraManager.generated.h"
 
-/** Fixed-angle side camera that smoothly follows the player's shot, or the view target when there is none. World X is right on screen. */
+/**
+ * Fixed-angle side camera. World X is right on screen.
+ * When the player shoots, it leaves their tank and follows the shell until it lands.
+ * While they are idle, it follows other tanks' shells too, and returns as soon as they do something.
+ */
 UCLASS()
 class AArtilleryCameraManager : public APlayerCameraManager
 {
@@ -26,9 +30,24 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Side Camera", meta = (ClampMin = 0))
 	float FollowSpeed = 5.0f;
 
+	/** Used while following a shell. High, so that a fast fall does not leave the screen. */
+	UPROPERTY(EditDefaultsOnly, Category = "Side Camera", meta = (ClampMin = 0))
+	float ShotFollowSpeed = 15.0f;
+
+	/** How long the player must do nothing before the camera follows other tanks' shells. */
+	UPROPERTY(EditDefaultsOnly, Category = "Side Camera", meta = (ClampMin = 0, Units = "s"))
+	float IdleTimeToWatchOthers = 1.5f;
+
 private:
-	/** The shell this player fired, while it exists. */
-	const AActor* FindOwnShot() const;
+	/** The player's own shell if there is one. Otherwise, while they are idle, one other shell until it is gone. */
+	const AActor* FindShotToFollow(float DeltaTime);
+
+	/** Whether the player is driving, aiming or charging. */
+	bool IsPlayerActing();
+
+	TWeakObjectPtr<const AActor> WatchedShot;
+	float IdleTime = 0.0f;
+	float LastAimAngle = 0.0f;
 
 	FVector FollowLocation = FVector::ZeroVector;
 	bool bHasFollowLocation = false;

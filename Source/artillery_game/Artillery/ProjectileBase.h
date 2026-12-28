@@ -48,6 +48,14 @@ public:
 	/** Server only. Fires once, after the impact has been shown or the shell has left the map. */
 	FOnProjectileFinished OnFinished;
 
+	/** Server only. What the shell hit, or null while it flies. */
+	AActor* GetHitActor() const { return HitActor.Get(); }
+
+	bool HasImpacted() const { return bHasImpacted; }
+
+	float GetRadius() const;
+	float GetGravityScale() const;
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void FellOutOfWorld(const UDamageType& DamageType) override;
 
@@ -95,6 +103,8 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_Impact)
 	bool bHasImpacted = false;
+
+	TWeakObjectPtr<AActor> HitActor;
 
 	FTimerHandle FlightTimer;
 };

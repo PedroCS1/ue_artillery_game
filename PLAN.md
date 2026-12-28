@@ -17,6 +17,8 @@ A full multiplayer match should work locally first, then be connected to EOS. Ev
    - **Score:** players respawn and keep fighting until time runs out.
    - **Deathmatch:** dead players do not respawn, and the match ends when a whole team is dead.
 9. Players die when their health runs out or when they fall off the map.
+10. Empty places in a match can be filled with bots, in single player and online. Each bot is Easy, Medium or Hard.
+11. A bot works out the angle and power that hit the closest enemy. Easy has a chance to miss, Medium a smaller one, and Hard never misses on purpose. The chances are editable.
 
 ## Technical choices
 
@@ -48,6 +50,8 @@ Dedicated servers would probably need a source build of the engine, because the 
 | `WindComponent` | Lives on the game state: picks, limits and replicates the wind |
 | `ArtilleryCameraManager` | Follows the active tank, then the projectile, then the impact |
 | `OnlineSessionSubsystem` | Login, and creating, finding, joining and leaving rooms |
+| `BotController` | Server only: picks a target, turns, aims and fires a bot's tank |
+| `BallisticSolver` | Finds the angle and power that hit a point, including wind, and checks the path is clear |
 
 ## Turn flow
 
@@ -70,6 +74,9 @@ These are assumptions and can be changed.
 - **Deathmatch:** the last team alive wins. If both teams die on the same shot, it is a draw.
 - **Wind:** changes direction and strength every 15 to 30 seconds and pushes shells constantly. A shell keeps the wind it was fired in. Wind blows left, right, up and down. Blowing towards or away from the camera is built but off, for future camera rotation tests.
 - **First version:** one weapon and one map.
+- **Bot miss chance:** Easy 50%, Medium 20%, Hard 0%, rolled once per shot. A miss lands visibly short or long of the target.
+- **Bot arcs:** bots always use the highest angle that works, for hits and deliberate misses, because high shots look better.
+- **Bots in rooms:** only the host adds or removes them. A player joining a full room takes a bot's place, before the match starts.
 
 ## Phases
 
@@ -93,10 +100,28 @@ These are assumptions and can be changed.
 
 **Done when:** a second client sees the same movement and shots.
 
+### Phase 1B: Bots
+Comes before terrain, so there are opponents to test against. Only the basic team assignment is brought forward from Phase 4.
+
+- [x] Blue or red team on `ArtilleryPlayerState`, so a bot knows who its enemies are
+- [x] Ballistic solver with gravity, wind, hull tilt and muzzle position
+- [x] Path check that rejects shots blocked by the ground or a teammate, trying the highest angle first and working down
+- [x] Fire at an exact power, because releasing the bar on a frame overshoots slightly
+- [x] `BotController`: closest enemy, turn to face it, think, aim, charge, fire
+- [x] Drive closer when no shot can reach. If there is still no shot, fire the one that lands nearest
+- [x] Difficulty settings on `BP_ArtilleryGameMode`: miss chance, miss distance and think time for each level
+- [x] Fill the match with bots of chosen levels, from match options and a console command
+- [x] Shells pass through each other, since many can be in the air until turns exist
+- [x] Camera leaves the player's tank to follow their shell, and watches other shells while they are idle
+- [x] Automated test that measures each level's real miss rate (`Artillery.Bots.MissRate`)
+
+**Done when:** with a clear shot in range, a Hard bot hits a still tank every time in any wind, Easy and Medium miss at about their set rates, and a second client sees the same bots and shots.
+
 ### Phase 2: Destructible terrain
 - [ ] Terrain grid and chunked mesh
 - [ ] Collision that updates after each crater
 - [ ] Crater replication, including players who join late
+- [ ] Bots check their shots against the changed terrain
 
 **Done when:** after 100 craters, the host and client terrain match with no visible hitch.
 
@@ -109,7 +134,9 @@ These are assumptions and can be changed.
 
 ### Phase 4: Turns, teams and game modes
 - [ ] Turn system and timers (replaces the temporary rule that a tank's turn restarts after its own shot)
-- [ ] Blue and red teams
+- [ ] Bots take turns under the same rules and timer as players
+- [ ] Wind does not change while a tank is charging
+- [ ] Team turn order, spawn points and scores (teams themselves come from Phase 1B)
 - [ ] Score mode with respawning
 - [ ] Deathmatch mode
 
@@ -118,6 +145,8 @@ These are assumptions and can be changed.
 ### Phase 5: Interface
 - [ ] In-match HUD
 - [ ] Room screen with teams, ready status and game mode
+- [ ] Room places the host can set to open, Easy bot, Medium bot or Hard bot, plus a fill button
+- [ ] Single player, using the same room screen without going online
 - [ ] Results screen
 
 **Done when:** players can go from menu to match and back without console commands.
@@ -127,6 +156,7 @@ These are assumptions and can be changed.
 - [ ] Login
 - [ ] Create, list and join rooms
 - [ ] P2P travel into the match
+- [ ] Bots chosen in the room carry over into the match, and do not count as online players
 
 **Done when:** two PCs on different networks finish a match. This needs a second PC and a second Epic account.
 

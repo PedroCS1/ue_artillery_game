@@ -3,6 +3,7 @@
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "Net/UnrealNetwork.h"
 #include "NiagaraFunctionLibrary.h"
@@ -52,6 +53,16 @@ void AProjectileBase::Launch(const FProjectileLaunch& NewLaunch)
 	ApplyLaunch();
 }
 
+float AProjectileBase::GetRadius() const
+{
+	return Collision->GetUnscaledSphereRadius();
+}
+
+float AProjectileBase::GetGravityScale() const
+{
+	return Movement->ProjectileGravityScale;
+}
+
 void AProjectileBase::ApplyLaunch()
 {
 	Movement->Velocity = LaunchState.Velocity;
@@ -71,6 +82,13 @@ void AProjectileBase::BeginPlay()
 
 	// The shell starts at the shooter's muzzle, inside or beside its collision.
 	Collision->IgnoreActorWhenMoving(GetInstigator(), true);
+
+	// Shells pass through each other, including landed ones that are waiting to be removed.
+	for (TActorIterator<AProjectileBase> It(GetWorld()); It; ++It)
+	{
+		Collision->IgnoreActorWhenMoving(*It, true);
+		It->Collision->IgnoreActorWhenMoving(this, true);
+	}
 	Movement->OnProjectileStop.AddDynamic(this, &AProjectileBase::HandleStop);
 
 	if (HasAuthority())
@@ -87,6 +105,7 @@ void AProjectileBase::HandleStop(const FHitResult& Hit)
 		return;
 	}
 	GetWorldTimerManager().ClearTimer(FlightTimer);
+	HitActor = Hit.GetActor();
 	ImpactLocation = GetActorLocation();
 	bHasImpacted = true;
 	OnRep_Impact();

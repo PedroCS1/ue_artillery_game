@@ -23,6 +23,9 @@ public:
 	/** Wind strength from 0 (calm) to 1 (strongest). */
 	float GetStrengthFraction() const { return Wind.Size() / MaxStrength; }
 
+	/** Server only: seconds until the wind changes by itself. */
+	float GetTimeUntilChange() const;
+
 	/** Server only. Removes the depth part if depth wind is off, and limits the strength. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Wind")
 	void SetWind(const FVector& NewWind);

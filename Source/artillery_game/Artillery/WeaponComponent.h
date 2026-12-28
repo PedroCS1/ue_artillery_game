@@ -29,8 +29,8 @@ class UWeaponComponent : public UActorComponent
 public:
 	UWeaponComponent();
 
-	/** Owning client: starts filling the power bar. */
-	void StartCharge();
+	/** Owning client: starts filling the power bar. It fires by itself on reaching the given power. */
+	void StartCharge(float FireAtPower = 1.0f);
 
 	/** Owning client: fires with the power charged so far. */
 	void ReleaseCharge();
@@ -42,6 +42,17 @@ public:
 
 	/** How full the power bar is, from 0 to 1. Stays at the fired power until the next turn. */
 	float GetPower() const { return Power; }
+
+	float GetChargeTime() const { return ChargeTime; }
+
+	/** Launch speed for a power from 0 to 1. */
+	float GetLaunchSpeed(float AtPower) const { return FMath::Lerp(MinLaunchSpeed, MaxLaunchSpeed, AtPower); }
+
+	/** Power for a launch speed. Outside 0 to 1 if the weapon cannot reach that speed. */
+	float GetPowerForSpeed(float Speed) const { return (Speed - MinLaunchSpeed) / (MaxLaunchSpeed - MinLaunchSpeed); }
+
+	float GetShellRadius() const;
+	float GetShellGravityScale() const;
 
 	/** Server only: the shot has landed or left the map. */
 	FOnShotFinished OnShotFinished;
@@ -75,4 +86,5 @@ private:
 
 	EWeaponState State = EWeaponState::Ready;
 	float Power = 0.0f;
+	float ChargeLimit = 1.0f;
 };

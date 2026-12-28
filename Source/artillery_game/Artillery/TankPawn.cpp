@@ -173,10 +173,26 @@ void ATankPawn::AdjustAim(float Direction)
 	AimAngle = FMath::Clamp(AimAngle + Step, MinAimAngle, MaxAimAngle);
 }
 
-FTransform ATankPawn::GetLaunchTransform() const
+bool ATankPawn::AimTowards(float Angle)
+{
+	if (Weapon->GetState() != EWeaponState::Ready)
+	{
+		return false;
+	}
+	const float Goal = FMath::Clamp(Angle, MinAimAngle, MaxAimAngle);
+	AimAngle = FMath::FInterpConstantTo(AimAngle, Goal, GetWorld()->GetDeltaSeconds(), AimSpeed);
+	return FMath::IsNearlyEqual(AimAngle, Goal, 0.001f);
+}
+
+bool ATankPawn::IsSettled() const
+{
+	return bHullSettled && GetVelocity().IsNearlyZero(1.0) && FMath::Abs(GetActorForwardVector().X) > 0.9999;
+}
+
+FTransform ATankPawn::GetLaunchTransformAt(float Angle) const
 {
 	const FVector Forward = GetActorForwardVector();
-	const FRotator Direction(Hull->GetRelativeRotation().Pitch + AimAngle, Forward.X >= 0.0 ? 0.0 : 180.0, 0.0);
+	const FRotator Direction(Hull->GetRelativeRotation().Pitch + Angle, Forward.X >= 0.0 ? 0.0 : 180.0, 0.0);
 
 	// Built from the aim angle because the barrel itself only catches up on the next tick.
 	const FVector Pivot = Hull->GetComponentTransform().TransformPosition(BarrelPivot->GetRelativeLocation());
@@ -229,4 +245,5 @@ void ATankPawn::UpdateHullTilt(float DeltaSeconds)
 
 	const FRotator Tilt = FMath::RInterpTo(Hull->GetRelativeRotation(), FRotator(TargetPitch, 0.0f, 0.0f), DeltaSeconds, HullTiltInterpSpeed);
 	Hull->SetRelativeRotation(Tilt);
+	bHullSettled = FMath::IsNearlyEqual(Tilt.Pitch, TargetPitch, 0.01);
 }

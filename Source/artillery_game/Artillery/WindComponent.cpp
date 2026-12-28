@@ -42,6 +42,11 @@ void UWindComponent::ChangeWind()
 		FMath::FRandRange(ChangeInterval.X, ChangeInterval.Y), false);
 }
 
+float UWindComponent::GetTimeUntilChange() const
+{
+	return GetWorld()->GetTimerManager().GetTimerRemaining(ChangeTimer);
+}
+
 void UWindComponent::SetWind(const FVector& NewWind)
 {
 	const FVector Allowed(NewWind.X, bAllowDepthWind ? NewWind.Y : 0.0, NewWind.Z);
