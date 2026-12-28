@@ -8,6 +8,7 @@
 class AArtilleryPlayerState;
 class AProjectileBase;
 class ATankPawn;
+enum class ETeam : uint8;
 enum class ETurnPhase : uint8;
 
 /**
@@ -16,6 +17,7 @@ enum class ETurnPhase : uint8;
  * One tank plays at a time. Its turn ends when its time runs out or when it shoots. After a shot, the next turn
  * waits until the shell has hit something or destroyed itself, and then for NextTurnDelay.
  * Bots can be added at match start with the options ?EasyBots=1?MediumBots=1?HardBots=1.
+ * A room chooses their teams as well, with ?RedBots=Easy,Hard?BlueBots=Medium. The other bot options are then ignored.
  */
 UCLASS()
 class AArtilleryGameMode : public AGameMode
@@ -43,6 +45,12 @@ public:
 
 protected:
 	virtual void HandleMatchHasStarted() override;
+
+	/** Waits until everyone who comes from the lobby has loaded the map. */
+	virtual bool ReadyToStartMatch_Implementation() override;
+
+	/** The vehicle chosen in the lobby, if there was one. */
+	virtual UClass* GetDefaultPawnClassForController_Implementation(AController* InController) override;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Bots")
 	FBotSettings EasyBot;
@@ -95,6 +103,9 @@ private:
 
 	int32 TurnNumber = 0;
 
-	/** Puts a player or bot in the smaller team. */
-	void AssignTeam(const AController& Controller);
+	ETeam GetSmallerTeam() const;
+
+	/** False if the match is full. */
+	bool SpawnBot(EBotDifficulty Difficulty, ETeam Team);
+	void SpawnRoomBots(const FString& Option, ETeam Team);
 };

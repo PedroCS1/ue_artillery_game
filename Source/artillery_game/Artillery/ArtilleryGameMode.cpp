@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "ProjectileBase.h"
+#include "RoomSettings.h"
 #include "TankPawn.h"
 #include "TimerManager.h"
 #include "WeaponComponent.h"
@@ -37,20 +38,61 @@ void AArtilleryGameMode::InitGame(const FString& MapName, const FString& Options
 
 void AArtilleryGameMode::PostLogin(APlayerController* NewPlayer)
 {
-	AssignTeam(*NewPlayer);
+	NewPlayer->GetPlayerState<AArtilleryPlayerState>()->Team = GetSmallerTeam();
 	Super::PostLogin(NewPlayer);
 }
 
 void AArtilleryGameMode::HandleMatchHasStarted()
 {
 	Super::HandleMatchHasStarted();
-	for (const TPair<EBotDifficulty, int32>& Bots : StartingBots)
+	if (UGameplayStatics::HasOption(OptionsString, TEXT("RedBots")) || UGameplayStatics::HasOption(OptionsString, TEXT("BlueBots")))
 	{
-		for (int32 Count = 0; Count < Bots.Value && AddBot(Bots.Key); ++Count)
+		SpawnRoomBots(TEXT("RedBots"), ETeam::Red);
+		SpawnRoomBots(TEXT("BlueBots"), ETeam::Blue);
+	}
+	else
+	{
+		for (const TPair<EBotDifficulty, int32>& Bots : StartingBots)
 		{
+			for (int32 Count = 0; Count < Bots.Value && AddBot(Bots.Key); ++Count)
+			{
+			}
 		}
 	}
 	ScheduleNextTurn(0.0f);
+}
+
+void AArtilleryGameMode::SpawnRoomBots(const FString& Option, ETeam Team)
+{
+	TArray<FString> Levels;
+	UGameplayStatics::ParseOption(OptionsString, Option).ParseIntoArray(Levels, TEXT(","));
+	for (const FString& Level : Levels)
+	{
+		const int64 Difficulty = StaticEnum<EBotDifficulty>()->GetValueByNameString(Level);
+		if (Difficulty != INDEX_NONE)
+		{
+			SpawnBot(static_cast<EBotDifficulty>(Difficulty), Team);
+		}
+	}
+}
+
+bool AArtilleryGameMode::ReadyToStartMatch_Implementation()
+{
+	return NumTravellingPlayers == 0 && Super::ReadyToStartMatch_Implementation();
+}
+
+UClass* AArtilleryGameMode::GetDefaultPawnClassForController_Implementation(AController* InController)
+{
+	const AArtilleryPlayerState* Player = InController ? InController->GetPlayerState<AArtilleryPlayerState>() : nullptr;
+	const TArray<FRoomVehicle>& Vehicles = GetDefault<URoomSettings>()->Vehicles;
+	if (Player && Vehicles.IsValidIndex(Player->VehicleIndex))
+	{
+		if (UClass* Vehicle = Vehicles[Player->VehicleIndex].Vehicle.LoadSynchronous())
+		{
+			return Vehicle;
+		}
+	}
+	return Super::GetDefaultPawnClassForController_Implementation(InController);
 }
 
 void AArtilleryGameMode::ScheduleNextTurn(float Delay)
@@ -152,6 +194,11 @@ AArtilleryPlayerState* AArtilleryGameMode::FindNextPlayer() const
 
 bool AArtilleryGameMode::AddBot(EBotDifficulty Difficulty)
 {
+	return SpawnBot(Difficulty, GetSmallerTeam());
+}
+
+bool AArtilleryGameMode::SpawnBot(EBotDifficulty Difficulty, ETeam Team)
+{
 	if (GameState->PlayerArray.Num() >= MaxTanks)
 	{
 		return false;
@@ -164,7 +211,7 @@ bool AArtilleryGameMode::AddBot(EBotDifficulty Difficulty)
 	Bot->SetSettings(GetBotSettings(Difficulty));
 	const FString Level = StaticEnum<EBotDifficulty>()->GetNameStringByValue(static_cast<int64>(Difficulty));
 	Bot->PlayerState->SetPlayerName(Level + TEXT(" Bot"));
-	AssignTeam(*Bot);
+	Bot->GetPlayerState<AArtilleryPlayerState>()->Team = Team;
 	RestartPlayer(Bot);
 	return true;
 }
@@ -189,7 +236,7 @@ const FBotSettings& AArtilleryGameMode::GetBotSettings(EBotDifficulty Difficulty
 	}
 }
 
-void AArtilleryGameMode::AssignTeam(const AController& Controller)
+ETeam AArtilleryGameMode::GetSmallerTeam() const
 {
 	int32 Blue = 0;
 	int32 Red = 0;
@@ -199,5 +246,5 @@ void AArtilleryGameMode::AssignTeam(const AController& Controller)
 		Blue += State && State->Team == ETeam::Blue ? 1 : 0;
 		Red += State && State->Team == ETeam::Red ? 1 : 0;
 	}
-	Controller.GetPlayerState<AArtilleryPlayerState>()->Team = Blue <= Red ? ETeam::Blue : ETeam::Red;
+	return Blue <= Red ? ETeam::Blue : ETeam::Red;
 }

@@ -25,6 +25,18 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Team")
 	ETeam Team = ETeam::None;
 
+	/** Which vehicle from the room settings the player chose. INDEX_NONE uses the game mode's default pawn. */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Room")
+	int32 VehicleIndex = INDEX_NONE;
+
+	/** Ready for the host to start the match. Only used in the lobby. */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Room")
+	bool bReady = false;
+
 	/** Server only: the number of the last turn this player had. 0 if they have not played yet. */
 	int32 LastTurnNumber = 0;
+
+protected:
+	/** Keeps the choices made in the lobby when travelling to the match. */
+	virtual void CopyProperties(APlayerState* PlayerState) override;
 };

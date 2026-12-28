@@ -20,7 +20,11 @@ public class artillery_game : ModuleRules
 			"GameplayStateTreeModule",
 			"UMG",
 			"Niagara",
-			"Slate"
+			"Slate",
+			"SlateCore",
+			"DeveloperSettings",
+			"OnlineSubsystem",
+			"OnlineSubsystemUtils"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { "RenderCore", "GeometryCore", "GeometryFramework", "GeometryScriptingCore" });
@@ -28,6 +32,7 @@ public class artillery_game : ModuleRules
 		PublicIncludePaths.AddRange(new string[] {
 			"artillery_game",
 			"artillery_game/Artillery",
+			"artillery_game/Artillery/Menu",
 			"artillery_game/Variant_Platforming",
 			"artillery_game/Variant_Platforming/Animation",
 			"artillery_game/Variant_Combat",
@@ -42,12 +47,6 @@ public class artillery_game : ModuleRules
 			"artillery_game/Variant_SideScrolling/Interfaces",
 			"artillery_game/Variant_SideScrolling/UI"
 		});
-
-		// Uncomment if you are using Slate UI
-		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
-
-		// Uncomment if you are using online features
-		// PrivateDependencyModuleNames.Add("OnlineSubsystem");
 
 		// To include OnlineSubsystemSteam, add it to the plugins section in your uproject file with the Enabled attribute set to true
 	}

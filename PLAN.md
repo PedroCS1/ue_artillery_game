@@ -51,7 +51,10 @@ Dedicated servers would probably need a source build of the engine, because the 
 | `TerrainMesh` | Makes a mesh solid, splits it and cuts craters out of it |
 | `WindComponent` | Lives on the game state: picks, limits and replicates the wind |
 | `ArtilleryCameraManager` | Follows the active tank, then the projectile, then the impact |
-| `OnlineSessionSubsystem` | Login, and creating, finding, joining and leaving rooms |
+| `RoomSubsystem` | Creating, finding, joining and leaving rooms. Login will be added with EOS |
+| `LobbyGameMode` | Host only: teams, bots, map choice and starting the match |
+| `LobbyGameState` | Room code, chosen map and bots, which everyone sees |
+| `RoomSettings` | The maps and vehicles a room offers |
 | `BotController` | Server only: picks a target, turns, aims and fires a bot's tank |
 | `BallisticSolver` | Finds the angle and power that hit a point, including wind, and checks the path is clear |
 
@@ -157,21 +160,26 @@ Comes before terrain, so there are opponents to test against. Only the basic tea
 
 ### Phase 5: Interface
 - [ ] In-match HUD
-- [ ] Room screen with teams, ready status and game mode
-- [ ] Room places the host can set to open, Easy bot, Medium bot or Hard bot, plus a fill button
+- [x] Main menu map with play, credits and exit (`Lvl_MainMenu`)
+- [x] Room screen with teams, ready status, map and vehicle lists (`Lvl_Lobby`). Maps and vehicles are set in Project Settings > Game > Rooms
+- [ ] Game mode choice in the room
+- [x] Automated tests of the room rules (`Artillery.Room.Rules`) and of two games playing together (`Artillery.Room.TwoGames`)
+- [x] The host can add bots to each team, change their level and remove them
+- [ ] Leave a match without closing the game
 - [ ] Single player, using the same room screen without going online
 - [ ] Results screen
 
 **Done when:** players can go from menu to match and back without console commands.
 
 ### Phase 6: EOS
-- [ ] Create a product in the Epic Developer Portal and enter its credentials (done by the project owner)
-- [ ] Login
-- [ ] Create, list and join rooms
+- [ ] Create a product in the Epic Developer Portal and enter its credentials (done by the project owner). See [the guide](Docs/EOS_SETUP.md)
+- [ ] Login with an anonymous Device ID, so players need no Epic account
+- [x] Create rooms and join them by code, on the local network (`RoomSubsystem`)
+- [ ] The same over EOS
 - [ ] P2P travel into the match
-- [ ] Bots chosen in the room carry over into the match, and do not count as online players
+- [x] Teams, vehicles and bots chosen in the room carry over into the match
 
-**Done when:** two PCs on different networks finish a match. This needs a second PC and a second Epic account.
+**Done when:** two PCs on different networks finish a match. This needs a second PC.
 
 ### Phase 7: Testing and polish
 - [ ] 4v4 testing

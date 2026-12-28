@@ -9,6 +9,16 @@ AArtilleryPlayerController::AArtilleryPlayerController()
 	PlayerCameraManagerClass = AArtilleryCameraManager::StaticClass();
 }
 
+void AArtilleryPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	if (IsLocalController())
+	{
+		// The menus leave the keyboard and mouse with their widgets.
+		SetInputMode(FInputModeGameOnly());
+	}
+}
+
 void AArtilleryPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();

@@ -6,4 +6,16 @@ void AArtilleryPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AArtilleryPlayerState, Team);
+	DOREPLIFETIME(AArtilleryPlayerState, VehicleIndex);
+	DOREPLIFETIME(AArtilleryPlayerState, bReady);
+}
+
+void AArtilleryPlayerState::CopyProperties(APlayerState* PlayerState)
+{
+	Super::CopyProperties(PlayerState);
+	if (AArtilleryPlayerState* NewState = Cast<AArtilleryPlayerState>(PlayerState))
+	{
+		NewState->Team = Team;
+		NewState->VehicleIndex = VehicleIndex;
+	}
 }
