@@ -56,13 +56,6 @@ void ATankPawn::BeginPlay()
 	Super::BeginPlay();
 	DisplayedAimAngle = AimAngle;
 	BarrelPivot->SetRelativeRotation(FRotator(DisplayedAimAngle, 0.0f, 0.0f));
-
-	if (HasAuthority())
-	{
-		// Until there is a turn system, a tank's turn simply restarts once its shot is over.
-		Weapon->OnShotFinished.AddUObject(this, &ATankPawn::StartTurn);
-		StartTurn();
-	}
 }
 
 void ATankPawn::FellOutOfWorld(const UDamageType& DamageType)
@@ -83,6 +76,13 @@ void ATankPawn::StartTurn()
 	Weapon->ResetForTurn();
 	++TurnState.TurnId;
 	TurnState.MovementLeft = MovementLeft;
+	TurnState.bActive = true;
+}
+
+void ATankPawn::EndTurn()
+{
+	Weapon->Lock();
+	TurnState.bActive = false;
 }
 
 void ATankPawn::OnRep_TurnState()
@@ -92,17 +92,28 @@ void ATankPawn::OnRep_TurnState()
 		KnownTurnId = TurnState.TurnId;
 		MovementLeft = TurnState.MovementLeft;
 		Weapon->ResetForTurn();
+		// The server ignores aim that arrives after a turn has ended, so its angle may be out of date.
+		LastSentAimAngle = TNumericLimits<float>::Max();
 	}
 	else
 	{
 		// The server's value is slightly old, so within a turn it can only correct ours downwards.
 		MovementLeft = FMath::Min(MovementLeft, TurnState.MovementLeft);
 	}
+	if (!TurnState.bActive)
+	{
+		Weapon->Lock();
+	}
 }
 
 bool ATankPawn::CanDrive() const
 {
 	return GetLocalRole() == ROLE_SimulatedProxy || (MovementLeft > 0.0f && Weapon->GetState() == EWeaponState::Ready);
+}
+
+bool ATankPawn::CanTurnAround() const
+{
+	return GetLocalRole() == ROLE_SimulatedProxy || Weapon->GetState() != EWeaponState::Locked;
 }
 
 void ATankPawn::SpendMovement(float Distance)
@@ -235,7 +246,7 @@ void ATankPawn::FlushAimToServer()
 
 void ATankPawn::ServerSetAimAngle_Implementation(float NewAngle)
 {
-	if (FMath::IsFinite(NewAngle) && Weapon->GetState() != EWeaponState::Fired)
+	if (FMath::IsFinite(NewAngle) && Weapon->GetState() != EWeaponState::Locked)
 	{
 		AimAngle = FMath::Clamp(NewAngle, MinAimAngle, MaxAimAngle);
 	}

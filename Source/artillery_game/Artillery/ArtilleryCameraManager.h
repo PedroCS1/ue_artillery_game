@@ -6,8 +6,8 @@
 
 /**
  * Fixed-angle side camera. World X is right on screen.
- * When the player shoots, it leaves their tank and follows the shell until it lands.
- * While they are idle, it follows other tanks' shells too, and returns as soon as they do something.
+ * It shows the same thing to everyone: the tank whose turn it is, then its shell once it shoots.
+ * It stays on the impact until the next turn starts.
  */
 UCLASS()
 class AArtilleryCameraManager : public APlayerCameraManager
@@ -38,21 +38,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Side Camera", meta = (ClampMin = 0))
 	float ShotFollowSpeed = 15.0f;
 
-	/** How long the player must do nothing before the camera follows other tanks' shells. */
-	UPROPERTY(EditDefaultsOnly, Category = "Side Camera", meta = (ClampMin = 0, Units = "s"))
-	float IdleTimeToWatchOthers = 1.5f;
-
 private:
-	/** The player's own shell if there is one. Otherwise, while they are idle, one other shell until it is gone. */
-	const AActor* FindShotToFollow(float DeltaTime);
+	/** What the current turn is about: the acting tank or the shell in the air. Null between turns. */
+	const AActor* FindSubject() const;
 
-	/** Whether the player is driving, aiming or charging. */
-	bool IsPlayerActing();
+	/** Where the camera is heading. Kept between turns, so that it stays on the last impact. */
+	FVector TargetLocation = FVector::ZeroVector;
 
-	TWeakObjectPtr<const AActor> WatchedShot;
-	float IdleTime = 0.0f;
-	float LastAimAngle = 0.0f;
-
+	/** Where it has got to. */
 	FVector FollowLocation = FVector::ZeroVector;
 	bool bHasFollowLocation = false;
 };

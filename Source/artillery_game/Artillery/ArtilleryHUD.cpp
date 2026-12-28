@@ -6,6 +6,7 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "TankPawn.h"
 #include "WeaponComponent.h"
 #include "WindComponent.h"
@@ -17,6 +18,7 @@ void AArtilleryHUD::DrawHUD()
 	// Sizes are for a 1080p screen.
 	const float Scale = Canvas->ClipY / 1080.0f;
 	DrawWind(Scale);
+	DrawTurn(Scale);
 
 	const ATankPawn* Tank = Cast<ATankPawn>(GetOwningPawn());
 	if (!Tank)
@@ -97,6 +99,39 @@ void AArtilleryHUD::DrawWind(float Scale)
 	}
 	// Below the longest arrow, so the two never overlap.
 	DrawCentered(Label, GEngine->GetMediumFont(), Center.Y + Radius + 72.0f * Scale, 1.5f * Scale);
+}
+
+void AArtilleryHUD::DrawTurn(float Scale)
+{
+	const AArtilleryGameState* GameState = GetWorld()->GetGameState<AArtilleryGameState>();
+	if (!GameState || !GameState->GetTurn().Player)
+	{
+		return;
+	}
+	const FTurnInfo& Turn = GameState->GetTurn();
+	const bool bMine = Turn.Player == GetOwningPlayerController()->PlayerState;
+	FString Text = bMine ? FString(TEXT("YOUR TURN")) : Turn.Player->GetPlayerName().ToUpper() + TEXT("'S TURN");
+	FLinearColor Color = bMine ? FLinearColor(1.0f, 0.8f, 0.1f) : FLinearColor::White;
+	if (Turn.Phase == ETurnPhase::Acting)
+	{
+		const int32 SecondsLeft = FMath::CeilToInt(GameState->GetTurnTimeLeft());
+		Text += FString::Printf(TEXT("  %d"), SecondsLeft);
+		if (SecondsLeft <= 5)
+		{
+			Color = FLinearColor(1.0f, 0.1f, 0.05f);
+		}
+	}
+
+	UFont* Font = GEngine->GetLargeFont();
+	const float TextScale = 3.0f * Scale;
+	float Width = 0.0f;
+	float Height = 0.0f;
+	GetTextSize(Text, Width, Height, Font, TextScale);
+	const float X = (Canvas->ClipX - Width) * 0.5f;
+	const float Y = Canvas->ClipY - 150.0f * Scale - Height;
+	const float Margin = 14.0f * Scale;
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.7f), X - Margin, Y, Width + 2.0f * Margin, Height);
+	DrawText(Text, Color, X, Y, Font, TextScale);
 }
 
 void AArtilleryHUD::DrawBar(const FString& Label, float Fraction, const FLinearColor& Color, float X, float Y, float Width, float Height, float Scale)

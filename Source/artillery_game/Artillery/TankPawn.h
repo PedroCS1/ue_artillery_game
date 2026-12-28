@@ -21,6 +21,10 @@ struct FTankTurnState
 
 	UPROPERTY()
 	float MovementLeft = 0.0f;
+
+	/** False once the turn is over. */
+	UPROPERTY()
+	bool bActive = false;
 };
 
 /** Player tank: drives left and right along the side-view plane and pitches its barrel. */
@@ -67,8 +71,14 @@ public:
 	/** Server only: refills movement and allows another shot. */
 	void StartTurn();
 
-	/** Whether the tank may drive now. Out of movement, charging or having fired all prevent it. */
+	/** Server only: the tank can no longer drive, aim or shoot. Cancels a charge. */
+	void EndTurn();
+
+	/** Whether the tank may drive now. Out of movement, charging, having fired or waiting for its turn all prevent it. */
 	bool CanDrive() const;
+
+	/** Whether the tank may turn to face the other way. Unlike driving, this needs no movement left. */
+	bool CanTurnAround() const;
 
 	/** Called by the movement component for each distance driven. */
 	void SpendMovement(float Distance);

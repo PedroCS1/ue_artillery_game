@@ -14,7 +14,8 @@
 namespace
 {
 	constexpr int32 ShotsToMeasure = 150;
-	constexpr double MaxMatchTime = 900.0;
+	/** Bots shoot one at a time, and the idle player uses up a full turn in every round. */
+	constexpr double MaxMatchTime = 5000.0;
 
 	/** Fills the open map with bots and counts how many of their shells hit an enemy. */
 	class FMeasureBotShots : public IAutomationLatentCommand

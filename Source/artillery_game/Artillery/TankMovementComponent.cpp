@@ -22,7 +22,10 @@ UTankMovementComponent::UTankMovementComponent()
 FRotator UTankMovementComponent::ComputeOrientToMovementRotation(const FRotator& CurrentRotation, float DeltaTime, FRotator& DeltaRotation) const
 {
 	// With no input, finish turning to the nearest side. The default stops part-way, leaving the tank facing the camera.
-	const double DirectionX = FMath::IsNearlyZero(Acceleration.X) ? CurrentRotation.Vector().X : Acceleration.X;
+	// Input is ignored in the same way outside of the tank's turn.
+	const ATankPawn* Tank = Cast<ATankPawn>(CharacterOwner);
+	const bool bUseInput = !FMath::IsNearlyZero(Acceleration.X) && (!Tank || Tank->CanTurnAround());
+	const double DirectionX = !bUseInput ? CurrentRotation.Vector().X : Acceleration.X;
 	return FRotator(0.0, DirectionX >= 0.0 ? 0.0 : 180.0, 0.0);
 }
 

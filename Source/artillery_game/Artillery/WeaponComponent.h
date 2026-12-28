@@ -11,11 +11,11 @@ enum class EWeaponState : uint8
 {
 	Ready,
 	Charging,
-	/** The turn's shot has been taken. */
-	Fired
+	/** The turn's shot has been taken, or it is not this tank's turn. */
+	Locked
 };
 
-DECLARE_MULTICAST_DELEGATE(FOnShotFinished);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnShotFired, AProjectileBase&);
 
 /**
  * Hold to charge, release to fire. Each of the owning client and the server tracks its own state,
@@ -38,9 +38,12 @@ public:
 	/** Allows another shot. Called on the server and the owning client when a turn starts. */
 	void ResetForTurn();
 
+	/** Prevents shooting until the next turn and cancels a charge. Called on the server and the owning client when a turn ends. */
+	void Lock();
+
 	EWeaponState GetState() const { return State; }
 
-	/** How full the power bar is, from 0 to 1. Stays at the fired power until the next turn. */
+	/** How full the power bar is, from 0 to 1. Stays at the fired power until the tank's next turn. */
 	float GetPower() const { return Power; }
 
 	float GetChargeTime() const { return ChargeTime; }
@@ -54,8 +57,8 @@ public:
 	float GetShellRadius() const;
 	float GetShellGravityScale() const;
 
-	/** Server only: the shot has landed or left the map. */
-	FOnShotFinished OnShotFinished;
+	/** Server only: a shell has just been launched. */
+	FOnShotFired OnShotFired;
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -84,7 +87,7 @@ private:
 
 	void SpawnProjectile();
 
-	EWeaponState State = EWeaponState::Ready;
+	EWeaponState State = EWeaponState::Locked;
 	float Power = 0.0f;
 	float ChargeLimit = 1.0f;
 };

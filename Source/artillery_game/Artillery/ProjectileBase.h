@@ -45,7 +45,7 @@ public:
 	/** Server only. Call between deferred spawn and FinishSpawning. */
 	void Launch(const FProjectileLaunch& NewLaunch);
 
-	/** Server only. Fires once, after the impact has been shown or the shell has left the map. */
+	/** Server only. Fires once: when the shell hits something, or when it is removed without a hit, by MaxFlightTime or by leaving the map. */
 	FOnProjectileFinished OnFinished;
 
 	/** Server only. What the shell hit, or null while it flies. */
@@ -87,7 +87,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (ClampMin = 0.1, Units = "s"))
 	float ImpactViewTime = 1.0f;
 
-	/** Safety limit, so a shot can never stay in the air forever. */
+	/** The shell destroys itself after this long without hitting anything. The next turn waits for it. */
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (ClampMin = 1, Units = "s"))
 	float MaxFlightTime = 20.0f;
 

@@ -1,10 +1,10 @@
 #include "ArtilleryCameraManager.h"
 
+#include "ArtilleryGameState.h"
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/PlayerState.h"
 #include "ProjectileBase.h"
-#include "TankPawn.h"
-#include "WeaponComponent.h"
 
 void AArtilleryCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime)
 {
@@ -15,10 +15,16 @@ void AArtilleryCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float DeltaT
 		return;
 	}
 
-	const AActor* Shot = FindShotToFollow(DeltaTime);
-	const FVector TargetLocation = (Shot ? Shot : OutVT.Target.Get())->GetActorLocation();
+	const AActor* Subject = FindSubject();
+	if (Subject || !bHasFollowLocation)
+	{
+		// Before the first turn there is only the player's own tank to show.
+		TargetLocation = (Subject ? Subject : OutVT.Target.Get())->GetActorLocation();
+	}
+	const AArtilleryGameState* GameState = GetWorld()->GetGameState<AArtilleryGameState>();
+	const bool bActing = GameState && GameState->GetTurn().Phase == ETurnPhase::Acting;
 	FollowLocation = bHasFollowLocation
-		? FMath::VInterpTo(FollowLocation, TargetLocation, DeltaTime, Shot ? ShotFollowSpeed : FollowSpeed)
+		? FMath::VInterpTo(FollowLocation, TargetLocation, DeltaTime, bActing ? FollowSpeed : ShotFollowSpeed)
 		: TargetLocation;
 	bHasFollowLocation = true;
 
@@ -27,42 +33,28 @@ void AArtilleryCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float DeltaT
 	OutVT.POV.FOV = FieldOfView;
 }
 
-const AActor* AArtilleryCameraManager::FindShotToFollow(float DeltaTime)
+const AActor* AArtilleryCameraManager::FindSubject() const
 {
-	IdleTime = IsPlayerActing() ? 0.0f : IdleTime + DeltaTime;
-
-	const AActor* OtherShot = nullptr;
-	for (TActorIterator<AProjectileBase> It(GetWorld()); It; ++It)
+	const AArtilleryGameState* GameState = GetWorld()->GetGameState<AArtilleryGameState>();
+	if (!GameState)
 	{
-		if (It->GetInstigator() && It->GetInstigator() == ViewTarget.Target)
+		return nullptr;
+	}
+	const FTurnInfo& Turn = GameState->GetTurn();
+	if (Turn.Phase == ETurnPhase::Acting)
+	{
+		return Turn.Player ? Turn.Player->GetPawn() : nullptr;
+	}
+	if (Turn.Phase == ETurnPhase::ShotFlying)
+	{
+		// A shell that has landed may still be waiting to be removed.
+		for (TActorIterator<AProjectileBase> It(GetWorld()); It; ++It)
 		{
-			return *It;
+			if (!It->HasImpacted())
+			{
+				return *It;
+			}
 		}
-		if (!It->HasImpacted())
-		{
-			OtherShot = *It;
-		}
 	}
-
-	if (IdleTime < IdleTimeToWatchOthers)
-	{
-		WatchedShot = nullptr;
-	}
-	else if (!WatchedShot.IsValid())
-	{
-		WatchedShot = OtherShot;
-	}
-	return WatchedShot.Get();
-}
-
-bool AArtilleryCameraManager::IsPlayerActing()
-{
-	const ATankPawn* Tank = Cast<ATankPawn>(ViewTarget.Target);
-	if (!Tank)
-	{
-		return false;
-	}
-	const bool bAimed = Tank->GetAimAngle() != LastAimAngle;
-	LastAimAngle = Tank->GetAimAngle();
-	return bAimed || !Tank->GetVelocity().IsNearlyZero(1.0) || Tank->GetWeapon()->GetState() == EWeaponState::Charging;
+	return nullptr;
 }

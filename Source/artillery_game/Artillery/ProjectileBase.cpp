@@ -113,6 +113,7 @@ void AProjectileBase::HandleStop(const FHitResult& Hit)
 	OnRep_Impact();
 	ForceNetUpdate();
 	SetLifeSpan(ImpactViewTime);
+	OnFinished.Broadcast();
 }
 
 void AProjectileBase::OnRep_Impact()
@@ -142,7 +143,7 @@ void AProjectileBase::FellOutOfWorld(const UDamageType& DamageType)
 
 void AProjectileBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (HasAuthority() && EndPlayReason == EEndPlayReason::Destroyed)
+	if (HasAuthority() && !bHasImpacted && EndPlayReason == EEndPlayReason::Destroyed)
 	{
 		OnFinished.Broadcast();
 	}

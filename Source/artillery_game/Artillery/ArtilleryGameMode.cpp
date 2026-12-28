@@ -7,7 +7,10 @@
 #include "BotController.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "ProjectileBase.h"
 #include "TankPawn.h"
+#include "TimerManager.h"
+#include "WeaponComponent.h"
 
 AArtilleryGameMode::AArtilleryGameMode()
 {
@@ -47,6 +50,104 @@ void AArtilleryGameMode::HandleMatchHasStarted()
 		{
 		}
 	}
+	ScheduleNextTurn(0.0f);
+}
+
+void AArtilleryGameMode::ScheduleNextTurn(float Delay)
+{
+	// A timer of 0 seconds would never run. The shortest one runs on the next frame.
+	GetWorldTimerManager().SetTimer(TurnTimer, this, &AArtilleryGameMode::StartNextTurn, FMath::Max(Delay, UE_KINDA_SMALL_NUMBER), false);
+}
+
+void AArtilleryGameMode::StartNextTurn()
+{
+	AArtilleryPlayerState* Player = FindNextPlayer();
+	if (!Player)
+	{
+		// Everyone is respawning or has left. Look again on the next frame.
+		ScheduleNextTurn(0.0f);
+		return;
+	}
+	Player->LastTurnNumber = ++TurnNumber;
+
+	ATankPawn* Tank = CastChecked<ATankPawn>(Player->GetPawn());
+	ActiveTank = Tank;
+	Tank->OnDestroyed.AddDynamic(this, &AArtilleryGameMode::HandleActiveTankDestroyed);
+	Tank->GetWeapon()->OnShotFired.AddUObject(this, &AArtilleryGameMode::HandleShotFired);
+	Tank->StartTurn();
+
+	FTurnInfo Turn;
+	Turn.Player = Player;
+	Turn.Phase = ETurnPhase::Acting;
+	Turn.EndTime = GameState->GetServerWorldTimeSeconds() + TurnDuration;
+	GetGameState<AArtilleryGameState>()->SetTurn(Turn);
+	GetWorldTimerManager().SetTimer(TurnTimer, this, &AArtilleryGameMode::HandleTurnTimeout, TurnDuration, false);
+}
+
+void AArtilleryGameMode::EndTurn(ETurnPhase NextPhase)
+{
+	GetWorldTimerManager().ClearTimer(TurnTimer);
+	if (ATankPawn* Tank = ActiveTank.Get())
+	{
+		Tank->OnDestroyed.RemoveDynamic(this, &AArtilleryGameMode::HandleActiveTankDestroyed);
+		Tank->GetWeapon()->OnShotFired.RemoveAll(this);
+		Tank->EndTurn();
+	}
+	ActiveTank = nullptr;
+
+	AArtilleryGameState* State = GetGameState<AArtilleryGameState>();
+	FTurnInfo Turn = State->GetTurn();
+	Turn.Phase = NextPhase;
+	State->SetTurn(Turn);
+}
+
+void AArtilleryGameMode::HandleTurnTimeout()
+{
+	EndTurn(ETurnPhase::Waiting);
+	ScheduleNextTurn(0.0f);
+}
+
+void AArtilleryGameMode::HandleShotFired(AProjectileBase& Projectile)
+{
+	// Listens to the shell itself, because the tank may be gone before its shell lands.
+	Projectile.OnFinished.AddUObject(this, &AArtilleryGameMode::HandleShotFinished);
+	EndTurn(ETurnPhase::ShotFlying);
+}
+
+void AArtilleryGameMode::HandleShotFinished()
+{
+	EndTurn(ETurnPhase::Waiting);
+	ScheduleNextTurn(NextTurnDelay);
+}
+
+void AArtilleryGameMode::HandleActiveTankDestroyed(AActor* Tank)
+{
+	EndTurn(ETurnPhase::Waiting);
+	ScheduleNextTurn(0.0f);
+}
+
+AArtilleryPlayerState* AArtilleryGameMode::FindNextPlayer() const
+{
+	const AArtilleryPlayerState* Previous = Cast<AArtilleryPlayerState>(GetGameState<AArtilleryGameState>()->GetTurn().Player);
+	// A player who left takes their team with them. The longest wait then decides alone.
+	const ETeam PreviousTeam = Previous ? Previous->Team : ETeam::None;
+
+	AArtilleryPlayerState* Next = nullptr;
+	for (APlayerState* Player : GameState->PlayerArray)
+	{
+		AArtilleryPlayerState* Candidate = Cast<AArtilleryPlayerState>(Player);
+		if (!Candidate || !IsValid(Cast<ATankPawn>(Candidate->GetPawn())))
+		{
+			continue;
+		}
+		const bool bOtherTeam = Candidate->Team != PreviousTeam;
+		const bool bNextIsOtherTeam = Next && Next->Team != PreviousTeam;
+		if (!Next || (bOtherTeam != bNextIsOtherTeam ? bOtherTeam : Candidate->LastTurnNumber < Next->LastTurnNumber))
+		{
+			Next = Candidate;
+		}
+	}
+	return Next;
 }
 
 bool AArtilleryGameMode::AddBot(EBotDifficulty Difficulty)

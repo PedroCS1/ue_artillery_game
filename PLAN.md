@@ -62,7 +62,8 @@ Dedicated servers would probably need a source build of the engine, because the 
 - The server ignores move, aim and fire requests from anyone but the active player.
 - Holding Space fills the bar and releasing it fires. At 100% the shot fires automatically at maximum power.
 - Resolving waits for explosions and falling tanks to finish before checking for a win.
-- If the turn timer runs out or the player disconnects, the turn is skipped.
+- If the turn timer runs out, the player disconnects or their tank falls off the map, the turn is skipped. A charge in progress is cancelled.
+- After a shot, the next turn starts 1 second after the shell hits something or is removed. A shell that hits nothing destroys itself after 20 seconds (`MaxFlightTime` on `BP_Shell`) or on leaving the map. The turn length and the delay are set on the game mode Blueprints (`TurnDuration`, `NextTurnDelay`).
 
 ## Default rules
 
@@ -114,7 +115,7 @@ Comes before terrain, so there are opponents to test against. Only the basic tea
 - [x] Difficulty settings on `BP_ArtilleryGameMode`: miss chance, miss distance and think time for each level
 - [x] Fill the match with bots of chosen levels, from match options and a console command
 - [x] Shells pass through each other, since many can be in the air until turns exist
-- [x] Camera leaves the player's tank to follow their shell, and watches other shells while they are idle
+- [x] Camera shows the tank whose turn it is, then its shell, and stays on the impact until the next turn
 - [x] Automated test that measures each level's real miss rate (`Artillery.Bots.MissRate`)
 
 **Done when:** with a clear shot in range, a Hard bot hits a still tank every time in any wind, Easy and Medium miss at about their set rates, and a second client sees the same bots and shots.
@@ -143,10 +144,12 @@ Comes before terrain, so there are opponents to test against. Only the basic tea
 **Done when:** direct hits, splash damage and falls all work.
 
 ### Phase 4: Turns, teams and game modes
-- [ ] Turn system and timers (replaces the temporary rule that a tank's turn restarts after its own shot)
-- [ ] Bots take turns under the same rules and timer as players
+- [x] Turn system and timers, with the current turn and time left on the HUD
+- [x] Automated test of the turn rules (`Artillery.Turns.Flow`)
+- [x] Bots take turns under the same rules and timer as players
 - [ ] Wind does not change while a tank is charging
-- [ ] Team turn order, spawn points and scores (teams themselves come from Phase 1B)
+- [x] Team turn order
+- [ ] Team spawn points and scores (teams themselves come from Phase 1B)
 - [ ] Score mode with respawning
 - [ ] Deathmatch mode
 

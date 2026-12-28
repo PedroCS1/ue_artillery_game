@@ -51,7 +51,7 @@ void UWeaponComponent::ReleaseCharge()
 
 	if (!GetOwner()->HasAuthority())
 	{
-		State = EWeaponState::Fired;
+		State = EWeaponState::Locked;
 	}
 	ServerFire(Power);
 }
@@ -60,6 +60,15 @@ void UWeaponComponent::ResetForTurn()
 {
 	State = EWeaponState::Ready;
 	Power = 0.0f;
+}
+
+void UWeaponComponent::Lock()
+{
+	if (State != EWeaponState::Locked)
+	{
+		State = EWeaponState::Locked;
+		Power = 0.0f;
+	}
 }
 
 void UWeaponComponent::ServerStartCharge_Implementation()
@@ -76,7 +85,7 @@ void UWeaponComponent::ServerFire_Implementation(float FiredPower)
 	{
 		return;
 	}
-	State = EWeaponState::Fired;
+	State = EWeaponState::Locked;
 	Power = FMath::Clamp(FiredPower, 0.0f, 1.0f);
 	SpawnProjectile();
 }
@@ -105,6 +114,6 @@ void UWeaponComponent::SpawnProjectile()
 	Launch.Velocity = Muzzle.GetRotation().GetForwardVector() * Speed;
 	Launch.Wind = GetWorld()->GetGameStateChecked<AArtilleryGameState>()->GetWind()->GetWind();
 	Projectile->Launch(Launch);
-	Projectile->OnFinished.AddWeakLambda(this, [this] { OnShotFinished.Broadcast(); });
+	OnShotFired.Broadcast(*Projectile);
 	Projectile->FinishSpawning(Muzzle);
 }
