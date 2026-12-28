@@ -1,0 +1,366 @@
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Components/DynamicMeshComponent.h"
+#include "DestructibleTerrain.h"
+#include "DynamicMesh/DynamicMesh3.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Controller.h"
+#include "GameFramework/PlayerStart.h"
+#include "GameFramework/WorldSettings.h"
+#include "GeometryScript/MeshBooleanFunctions.h"
+#include "GeometryScript/MeshPrimitiveFunctions.h"
+#include "GeometryScript/MeshQueryFunctions.h"
+#include "TankPawn.h"
+#include "TerrainMesh.h"
+#include "Tests/AutomationCommon.h"
+#include "UDynamicMesh.h"
+
+namespace
+{
+	constexpr float CraterRadius = 130.0f;
+	constexpr float CraterDepth = 45.0f;
+
+	constexpr EAutomationTestFlags TerrainTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter;
+
+	float GetVolume(UDynamicMesh* Mesh)
+	{
+		float Area = 0.0f;
+		float Volume = 0.0f;
+		UGeometryScriptLibrary_MeshQueryFunctions::GetMeshVolumeArea(Mesh, Area, Volume);
+		return Volume;
+	}
+
+	void AddCylinder(UDynamicMesh* Mesh, const FQuat& Rotation, float Radius, float Height, bool bCapped)
+	{
+		UGeometryScriptLibrary_MeshPrimitiveFunctions::AppendCylinder(Mesh, FGeometryScriptPrimitiveOptions(), FTransform(Rotation),
+			Radius, Height, 64, 0, bCapped, EGeometryScriptPrimitiveOriginMode::Center);
+	}
+
+	double GetVolume(const ADestructibleTerrain& Terrain)
+	{
+		double Volume = 0.0;
+		for (UDynamicMeshComponent* Chunk : Terrain.GetChunks())
+		{
+			Volume += GetVolume(Chunk->GetDynamicMesh());
+		}
+		return Volume;
+	}
+
+	/** Bombs every terrain in the open map, checking the collision at each hole, digs the ground away under a tank, then drops it off the map. */
+	class FBombTerrain : public IAutomationLatentCommand
+	{
+	public:
+		explicit FBombTerrain(FAutomationTestBase& InTest) : Test(InTest) {}
+
+		virtual bool Update() override
+		{
+			UWorld* World = AutomationCommon::GetAnyGameWorld();
+			if (!Tank.IsValid() && !Driver.IsValid())
+			{
+				for (TActorIterator<ATankPawn> It(World); It; ++It)
+				{
+					Tank = *It;
+				}
+				StartTime = World->GetTimeSeconds();
+				return false;
+			}
+			// Let the tank land first.
+			const double Elapsed = World->GetTimeSeconds() - StartTime;
+			if (Elapsed < 2.0)
+			{
+				return false;
+			}
+			if (!bBombed)
+			{
+				bBombed = true;
+				TankHeight = Tank->GetActorLocation().Z;
+				FHitResult Ground;
+				Trace(*World, Tank->GetActorLocation(), Tank->GetActorLocation() - FVector(0.0, 0.0, 200.0), Ground);
+				ADestructibleTerrain::Explode(*World, Ground, CraterRadius, CraterDepth);
+				CheckShape(*World);
+				BombSurfaces(*World);
+				return false;
+			}
+			if (Elapsed < 4.0)
+			{
+				return false;
+			}
+			if (!Driver.IsValid())
+			{
+				Test.TestTrue(TEXT("The tank dropped into the hole under it"), Tank->GetActorLocation().Z < TankHeight - CraterDepth * 0.5);
+				Driver = Tank->GetController();
+				Tank->SetActorLocation(FVector(0.0, 0.0, World->GetWorldSettings()->KillZ - 100.0));
+				return false;
+			}
+			if (Elapsed < 5.0)
+			{
+				return false;
+			}
+			Test.TestTrue(TEXT("A tank that fell off the map is back"), Driver->GetPawn() && Driver->GetPawn() != Tank.Get());
+			return true;
+		}
+
+	private:
+		static bool Trace(const UWorld& World, const FVector& Start, const FVector& End, FHitResult& OutHit)
+		{
+			return World.LineTraceSingleByObjectType(OutHit, Start, End, FCollisionObjectQueryParams(ECC_WorldStatic));
+		}
+
+		/** The crater must be round in every direction, with untouched ground beyond the rim on all sides. */
+		void CheckShape(UWorld& World)
+		{
+			const auto GetGround = [&World](const FVector& Middle, float Angle, float Distance)
+			{
+				const FVector Point = Middle + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * Distance;
+				FHitResult Hit;
+				return Trace(World, Point + FVector(0.0, 0.0, 300.0), Point - FVector(0.0, 0.0, 600.0), Hit) ? Hit.ImpactPoint.Z : -UE_BIG_NUMBER;
+			};
+			// The level island is wide enough here, and nothing else is in the way.
+			FHitResult Ground;
+			Trace(World, FVector(2900.0, 0.0, 400.0), FVector(2900.0, 0.0, -400.0), Ground);
+			constexpr int32 Sides = 16;
+			double Inside[Sides];
+			double Outside[Sides];
+			for (int32 Side = 0; Side < Sides; ++Side)
+			{
+				const float Angle = UE_TWO_PI * Side / Sides;
+				Inside[Side] = GetGround(Ground.ImpactPoint, Angle, CraterRadius * 0.6f);
+				Outside[Side] = GetGround(Ground.ImpactPoint, Angle, CraterRadius * 1.3f);
+			}
+			ADestructibleTerrain::Explode(World, Ground, CraterRadius, CraterDepth);
+			for (int32 Side = 0; Side < Sides; ++Side)
+			{
+				const float Angle = UE_TWO_PI * Side / Sides;
+				Test.TestTrue(TEXT("The ground is dug out inside the radius"), GetGround(Ground.ImpactPoint, Angle, CraterRadius * 0.6f) < Inside[Side] - CraterDepth * 0.2);
+				Test.TestNearlyEqual(TEXT("The ground beyond the rim is untouched"), GetGround(Ground.ImpactPoint, Angle, CraterRadius * 1.3f), Outside[Side], 0.5);
+			}
+		}
+
+		void BombSurfaces(UWorld& World)
+		{
+			TArray<ADestructibleTerrain*> Terrains;
+			for (TActorIterator<ADestructibleTerrain> It(&World); It; ++It)
+			{
+				Terrains.Add(*It);
+			}
+			Test.TestTrue(TEXT("The map has terrain"), Terrains.Num() > 0);
+
+			FRandomStream Random(7);
+			int32 Holes = 0;
+			int32 WrongCollision = 0;
+			double Slowest = 0.0;
+			double Total = 0.0;
+			for (int32 Shot = 0; Shot < 100 * Terrains.Num(); ++Shot)
+			{
+				ADestructibleTerrain* Terrain = Terrains[Shot % Terrains.Num()];
+				const FBox Bounds = Terrain->GetComponentsBoundingBox(true);
+				FVector Top(Random.FRandRange(Bounds.Min.X, Bounds.Max.X), 0.0, Bounds.Max.Z + 500.0);
+				FHitResult Before;
+				if (!Trace(World, Top, Top - FVector(0.0, 0.0, 10000.0), Before) || Before.GetActor() != Terrain)
+				{
+					continue;
+				}
+				const FVector Center = Before.ImpactPoint;
+				const double VolumeBefore = GetVolume(*Terrain);
+				const double Start = FPlatformTime::Seconds();
+				ADestructibleTerrain::Explode(World, Before, CraterRadius, CraterDepth);
+				const double Milliseconds = (FPlatformTime::Seconds() - Start) * 1000.0;
+				Slowest = FMath::Max(Slowest, Milliseconds);
+				Total += Milliseconds;
+				++Holes;
+
+				// Nothing may be left to hit where the hole is, and the ground below must be further down.
+				FHitResult After;
+				const bool bHit = Trace(World, Top, Top - FVector(0.0, 0.0, 10000.0), After);
+				if ((bHit && After.ImpactPoint.Z > Center.Z - CraterDepth * 0.8) || GetVolume(*Terrain) >= VolumeBefore)
+				{
+					++WrongCollision;
+				}
+			}
+			Test.AddInfo(FString::Printf(TEXT("%d holes in %d terrains, %.1f ms each on average, %.1f ms at most"), Holes, Terrains.Num(), Total / FMath::Max(Holes, 1), Slowest));
+			Test.TestTrue(TEXT("Enough holes were made"), Holes >= 100);
+			Test.TestEqual(TEXT("Holes with collision left in them"), WrongCollision, 0);
+		}
+
+		FAutomationTestBase& Test;
+		TWeakObjectPtr<ATankPawn> Tank;
+		TWeakObjectPtr<AController> Driver;
+		double StartTime = 0.0;
+		double TankHeight = 0.0;
+		bool bBombed = false;
+	};
+
+	/** At each spawn point, digs craters under the tank and drives it out, once in each direction. */
+	class FDriveOutOfCraters : public IAutomationLatentCommand
+	{
+	public:
+		FDriveOutOfCraters(FAutomationTestBase& InTest, int32 InCraters, bool bInMustEscape) : Test(InTest), Craters(InCraters), bMustEscape(bInMustEscape) {}
+
+		virtual bool Update() override
+		{
+			UWorld* World = AutomationCommon::GetAnyGameWorld();
+			TActorIterator<ATankPawn> Tank(World);
+			if (!Tank)
+			{
+				return false;
+			}
+			if (Places.IsEmpty())
+			{
+				for (TActorIterator<APlayerStart> It(World); It; ++It)
+				{
+					Places.Add(It->GetActorLocation());
+				}
+			}
+			const double Now = World->GetTimeSeconds();
+			const double Elapsed = Now - StepTime;
+			const float Direction = Attempt % 2 == 0 ? 1.0f : -1.0f;
+			switch (Step)
+			{
+			case EStep::Place:
+				Tank->SetActorLocation(Places[Attempt / 2], false, nullptr, ETeleportType::TeleportPhysics);
+				Tank->StartTurn();
+				Dug = 0;
+				Next(EStep::Dig, Now);
+				break;
+			case EStep::Dig:
+				if (Elapsed < 1.0)
+				{
+					break;
+				}
+				if (Dug < Craters)
+				{
+					FHitResult Ground;
+					const FVector Location = Tank->GetActorLocation();
+					World->LineTraceSingleByObjectType(Ground, Location, Location - FVector(0.0, 0.0, 200.0), FCollisionObjectQueryParams(ECC_WorldStatic));
+					ADestructibleTerrain::Explode(*World, Ground, CraterRadius, CraterDepth);
+					++Dug;
+					Next(EStep::Dig, Now);
+					break;
+				}
+				StartX = Tank->GetActorLocation().X;
+				if (IsCovered(*World, **Tank))
+				{
+					++Covered;
+				}
+				Next(EStep::Drive, Now);
+				break;
+			case EStep::Drive:
+				Tank->Drive(Direction);
+				const double Driven = (Tank->GetActorLocation().X - StartX) * Direction;
+				if (Driven < CraterRadius * 1.5 && Elapsed < 3.0)
+				{
+					break;
+				}
+				const bool bEscaped = Driven >= CraterRadius * 1.5;
+				Escapes += bEscaped ? 1 : 0;
+				if (!bEscaped)
+				{
+					Test.AddInfo(FString::Printf(TEXT("%d deep: stuck at x=%.0f going %s after %.0f cm"), Craters, StartX, Direction > 0.0f ? TEXT("right") : TEXT("left"), Driven));
+				}
+				Next(EStep::Place, Now);
+				if (++Attempt == Places.Num() * 2)
+				{
+					Test.AddInfo(FString::Printf(TEXT("%d deep: %d of %d escapes, %d covered"), Craters, Escapes, Attempt, Covered));
+					Test.TestEqual(TEXT("Tanks with ground above them"), Covered, 0);
+					if (bMustEscape)
+					{
+						Test.TestEqual(TEXT("Escapes from a single crater"), Escapes, Attempt);
+					}
+					return true;
+				}
+				break;
+			}
+			return false;
+		}
+
+	private:
+		enum class EStep { Place, Dig, Drive };
+
+		/** Whether ground hangs over the tank, or the tank is inside it. */
+		static bool IsCovered(const UWorld& World, const ATankPawn& Tank)
+		{
+			FHitResult Hit;
+			const FVector Location = Tank.GetActorLocation();
+			return World.LineTraceSingleByObjectType(Hit, Location + FVector(0.0, 0.0, 250.0), Location, FCollisionObjectQueryParams(ECC_WorldStatic));
+		}
+
+		void Next(EStep NewStep, double Now)
+		{
+			Step = NewStep;
+			StepTime = Now;
+		}
+
+		FAutomationTestBase& Test;
+		TArray<FVector> Places;
+		EStep Step = EStep::Place;
+		double StepTime = 0.0;
+		double StartX = 0.0;
+		int32 Craters = 1;
+		int32 Dug = 0;
+		int32 Attempt = 0;
+		int32 Escapes = 0;
+		int32 Covered = 0;
+		bool bMustEscape = true;
+	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTerrainSolidTest, "Artillery.Terrain.Solid", TerrainTestFlags)
+
+bool FTerrainSolidTest::RunTest(const FString& Parameters)
+{
+	constexpr float Radius = 100.0f;
+	constexpr float Length = 1000.0f;
+	const float FullVolume = UE_PI * Radius * Radius * Length;
+
+	const TPair<const TCHAR*, FQuat> Directions[] = {
+		{ TEXT("level"), FQuat(FVector::YAxisVector, UE_HALF_PI) },
+		{ TEXT("sloped"), FQuat(FVector::YAxisVector, UE_PI / 4.0) },
+		{ TEXT("upright"), FQuat::Identity }
+	};
+	for (const TPair<const TCHAR*, FQuat>& Direction : Directions)
+	{
+		// A pipe with thick walls, open at both ends.
+		UDynamicMesh* Pipe = NewObject<UDynamicMesh>();
+		UDynamicMesh* Bore = NewObject<UDynamicMesh>();
+		AddCylinder(Pipe, Direction.Value, Radius, Length, true);
+		AddCylinder(Bore, Direction.Value, Radius * 0.8f, Length * 1.2f, true);
+		UGeometryScriptLibrary_MeshBooleanFunctions::ApplyMeshBoolean(Pipe, FTransform::Identity, Bore, FTransform::Identity, EGeometryScriptBooleanOperation::Subtract, FGeometryScriptMeshBooleanOptions());
+		TestTrue(TEXT("The test pipe starts hollow"), GetVolume(Pipe) < FullVolume * 0.5f);
+		TestTrue(TEXT("A pipe can be made solid"), TerrainMesh::MakeSolid(*Pipe));
+		TestNearlyEqual(FString::Printf(TEXT("Volume of a %s pipe"), Direction.Key), GetVolume(Pipe) / FullVolume, 1.0f, 0.01f);
+
+		// A single surface with no wall thickness.
+		UDynamicMesh* Shell = NewObject<UDynamicMesh>();
+		AddCylinder(Shell, Direction.Value, Radius, Length, false);
+		TestTrue(TEXT("An open shell can be made solid"), TerrainMesh::MakeSolid(*Shell));
+		TestNearlyEqual(FString::Printf(TEXT("Volume of a %s shell"), Direction.Key), GetVolume(Shell) / FullVolume, 1.0f, 0.01f);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTerrainCraterTest, "Artillery.Terrain.Craters", TerrainTestFlags)
+
+bool FTerrainCraterTest::RunTest(const FString& Parameters)
+{
+	AutomationOpenMap(TEXT("/Game/Artillery/Maps/Lvl_TerrainTest"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FBombTerrain(*this));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTerrainDriveOutTest, "Artillery.Terrain.DriveOut", TerrainTestFlags)
+
+bool FTerrainDriveOutTest::RunTest(const FString& Parameters)
+{
+	// Fresh ground each time. Craters on top of each other are meant to trap tanks, so that part is only reported.
+	for (const int32 Craters : { 1, 2, 4 })
+	{
+		AutomationOpenMap(TEXT("/Game/Artillery/Maps/Lvl_TerrainTest"), true);
+		ADD_LATENT_AUTOMATION_COMMAND(FDriveOutOfCraters(*this, Craters, Craters == 1));
+	}
+	return true;
+}
+
+#endif
