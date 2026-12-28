@@ -144,5 +144,8 @@ private:
 
 	TWeakObjectPtr<AActor> HitActor;
 
+	/** Server only. Kept because the shooter's tank may be gone before the shell lands. */
+	TWeakObjectPtr<AController> Shooter;
+
 	FTimerHandle FlightTimer;
 };

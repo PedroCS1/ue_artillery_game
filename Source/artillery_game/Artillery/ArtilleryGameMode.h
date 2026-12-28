@@ -3,20 +3,20 @@
 #include "CoreMinimal.h"
 #include "BotTypes.h"
 #include "GameFramework/GameMode.h"
+#include "MatchTypes.h"
 #include "ArtilleryGameMode.generated.h"
 
 class AArtilleryPlayerState;
 class AProjectileBase;
 class ATankPawn;
-enum class ETeam : uint8;
 enum class ETurnPhase : uint8;
 
 /**
- * Server-side match rules. Win conditions will be added here.
+ * Server-side match rules: turns, scores and who wins. See EMatchMode for the two modes.
+ * They can be chosen with the options ?Mode=Deathmatch and ?Mode=Score?Rounds=10.
  *
  * One tank plays at a time. Its turn ends when its time runs out or when it shoots. After a shot, the next turn
  * waits until the shell has hit something or destroyed itself, and then for NextTurnDelay.
- * A destroyed tank returns with full health when its player's next turn begins.
  * Bots can be added at match start with the options ?EasyBots=1?MediumBots=1?HardBots=1.
  * A room chooses their teams as well, with ?RedBots=Easy,Hard?BlueBots=Medium. The other bot options are then ignored.
  */
@@ -29,7 +29,14 @@ public:
 	AArtilleryGameMode();
 
 	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+	virtual void InitGameState() override;
 	virtual void PostLogin(APlayerController* NewPlayer) override;
+
+	/** Server only: changes the rules and starts counting again. A Score match with 0 rounds never ends. */
+	void SetRules(EMatchMode NewMode, int32 NewRounds);
+
+	/** A tank is about to be destroyed. Killer is null if nobody else had a part in it. */
+	void HandleTankDeath(const ATankPawn& Tank, const AController* Killer);
 
 	/** Adds one bot. False if the match is full. In the host's console: AddBot Hard */
 	UFUNCTION(Exec, BlueprintCallable, Category = "Bots")
@@ -66,6 +73,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Bots")
 	TMap<EBotDifficulty, int32> StartingBots;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Match")
+	EMatchMode Mode = EMatchMode::Score;
+
+	/** Length of a Score match. 0 for no end. */
+	UPROPERTY(EditDefaultsOnly, Category = "Match", meta = (ClampMin = 0))
+	int32 Rounds = 10;
+
 	/** Most tanks in a match, players and bots together. */
 	UPROPERTY(EditDefaultsOnly, Category = "Match", meta = (ClampMin = 2))
 	int32 MaxTanks = 8;
@@ -82,6 +96,18 @@ private:
 	void StartNextTurn();
 	void ScheduleNextTurn(float Delay);
 
+	/** Ends the match if its mode says so. */
+	bool TryEndMatch();
+
+	/** In a Deathmatch, one team has nobody left. */
+	bool IsTeamOut() const;
+
+	/** Turns in a round: the same number for both teams, enough for everyone in the larger one. */
+	int32 GetTurnsPerRound() const;
+
+	/** Whether to keep waiting for tanks that may be falling off the map. */
+	bool ShouldWaitForFalls() const;
+
 	/** Stops the active tank from acting. Safe to call when no tank is active. */
 	void EndTurn(ETurnPhase NextPhase);
 
@@ -93,7 +119,7 @@ private:
 	UFUNCTION()
 	void HandleActiveTankDestroyed(AActor* Tank);
 
-	/** Teams alternate, and within a team whoever has waited longest is next. Includes players whose tank was destroyed. Null if nobody is playing. */
+	/** Teams alternate, and within a team whoever has waited longest is next. Includes players whose tank was destroyed, unless they are out of the match. Null if nobody is playing. */
 	AArtilleryPlayerState* FindNextPlayer() const;
 
 	/** The tank that can act now. Null once it has shot or run out of time. */
@@ -103,6 +129,13 @@ private:
 	FTimerHandle TurnTimer;
 
 	int32 TurnNumber = 0;
+	int32 TurnsThisRound = 0;
+
+	/** When to stop waiting for falling tanks. */
+	double FallWaitEnd = 0.0;
+
+	/** Somebody can only win once there has been somebody to play against. */
+	bool bHadBothTeams = false;
 
 	ETeam GetSmallerTeam() const;
 

@@ -14,7 +14,7 @@ A full multiplayer match should work locally first, then be connected to EOS. Ev
 6. Players join a room of up to 4v4 to start a game.
 7. Matches are team based: blue against red.
 8. There are two game modes:
-   - **Score:** players respawn and keep fighting until time runs out.
+   - **Score:** players respawn and keep fighting for a fixed number of rounds. Each kill gives the team a point, and the team with the most points wins.
    - **Deathmatch:** dead players do not respawn, and the match ends when a whole team is dead.
 9. Players die when their health runs out or when they fall off the map.
 10. Empty places in a match can be filled with bots, in single player and online. Each bot is Easy, Medium or Hard.
@@ -39,7 +39,7 @@ Dedicated servers would probably need a source build of the engine, because the 
 
 | Class | Responsibility |
 |---|---|
-| `ArtilleryGameMode` | Server only: turn order, spawning and damage rules. Score and Deathmatch are subclasses. |
+| `ArtilleryGameMode` | Server only: turn order, spawning, scores and who wins, in both modes (`EMatchMode`) |
 | `ArtilleryGameState` | Current player, turn phase, timers, wind and team scores |
 | `ArtilleryPlayerState` | Team, ready status, kills, deaths and alive status |
 | `TankPawn` | Movement and aiming |
@@ -76,7 +76,8 @@ These are assumptions and can be changed.
 - **Teams:** turns alternate blue and red, rotating through each team's living players. The host can start with fewer than 4v4 if both teams have someone.
 - **Turn:** 25 seconds. A tank can drive 8 m per turn, shown as a bar that empties as it moves. At zero it can still turn around, aim and fire.
 - **Health and damage:** 100 health. Damage is 40 at the center of the explosion and fades evenly to nothing 2.5 m away. Friendly fire and self-damage are on.
-- **Score mode:** 10 minutes. The current shot finishes when time expires. An enemy kill gives +1, and a team kill or suicide gives -1. Equal scores are a draw.
+- **Score mode:** 10 rounds, or 5, 15 or 20 if the host chooses. In a round both teams get the same number of turns, enough for everyone to play. An enemy kill gives +1, and a team kill or suicide gives -1. A tank that falls off the map within 6 seconds of being hurt counts as a kill for whoever hurt it. Equal scores are a draw.
+- **After a match:** the result stays on screen for 10 seconds, then everyone returns to the menu.
 - **Respawning (Score mode):** a player returns at a safe spawn point when their next turn begins.
 - **Deathmatch:** the last team alive wins. If both teams die on the same shot, it is a draw.
 - **Wind:** changes direction and strength every 15 to 30 seconds and pushes shells constantly. A shell keeps the wind it was fired in. Wind blows left, right, up and down. Blowing towards or away from the camera is built but off, for future camera rotation tests.
@@ -142,7 +143,7 @@ Comes before terrain, so there are opponents to test against. Only the basic tea
 ### Phase 3: Damage and death
 - [x] Health, with a bar and the player's name below every tank, and the player's own health on the HUD
 - [x] Blast damage, decided only by the distance from the center of the explosion to the tank. Set on `BP_Shell` (`MaxDamage`, `BlastRadius`)
-- [x] Death from losing all health or falling off the map. Until the game modes exist, the player returns with full health when their next turn begins
+- [x] Death from losing all health or falling off the map. In Score mode the player returns with full health when their next turn begins
 - [x] Automated tests (`Artillery.Damage`)
 
 **Done when:** direct hits, splash damage and falls all work.
@@ -153,9 +154,11 @@ Comes before terrain, so there are opponents to test against. Only the basic tea
 - [x] Bots take turns under the same rules and timer as players
 - [ ] Wind does not change while a tank is charging
 - [x] Team turn order
-- [ ] Team spawn points and scores (teams themselves come from Phase 1B)
-- [ ] Score mode with respawning
-- [ ] Deathmatch mode
+- [x] Team scores, shown at the top of the screen
+- [ ] Team spawn points (teams themselves come from Phase 1B)
+- [x] Score mode with respawning and a fixed number of rounds
+- [x] Deathmatch mode
+- [x] Automated tests of both modes and of a draw (`Artillery.Match`)
 
 **Done when:** full matches of both types finish correctly with multiple local clients.
 
@@ -164,7 +167,7 @@ Comes before terrain, so there are opponents to test against. Only the basic tea
 - [x] Aim dial around the tank: reachable angles, a needle and the angle of the shot above the horizon
 - [x] Main menu map with play, credits and exit (`Lvl_MainMenu`)
 - [x] Room screen with teams, ready status, map and vehicle lists (`Lvl_Lobby`). Maps and vehicles are set in Project Settings > Game > Rooms
-- [ ] Game mode choice in the room
+- [x] Game mode and number of rounds chosen in the room
 - [x] Automated tests of the room rules (`Artillery.Room.Rules`) and of two games playing together (`Artillery.Room.TwoGames`)
 - [x] The host can add bots to each team, change their level and remove them
 - [ ] Leave a match without closing the game

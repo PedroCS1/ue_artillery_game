@@ -7,6 +7,7 @@
 class AArtilleryPlayerState;
 class ALobbyGameState;
 enum class EBotDifficulty : uint8;
+enum class EMatchMode : uint8;
 enum class ETeam : uint8;
 
 /** The room before a match. Exists only on the host, so anything called on it directly is a host's choice. */
@@ -32,11 +33,15 @@ public:
 	void CycleBotDifficulty(int32 BotIndex);
 
 	void SelectMap(int32 MapIndex);
+	void SelectMode(EMatchMode Mode);
+
+	/** 5, 10, 15, 20, then 5 again. */
+	void CycleRounds();
 
 	/** Takes everyone to the chosen map. Does nothing until the room is ready. */
 	void StartMatch();
 
-	/** The address of the chosen map, with the bots as options. */
+	/** The address of the chosen map, with the mode and bots as options. */
 	FString GetMatchURL() const;
 
 protected:

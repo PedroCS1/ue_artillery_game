@@ -9,6 +9,8 @@ void ALobbyGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ALobbyGameState, RoomCode);
 	DOREPLIFETIME(ALobbyGameState, MapIndex);
+	DOREPLIFETIME(ALobbyGameState, Mode);
+	DOREPLIFETIME(ALobbyGameState, Rounds);
 	DOREPLIFETIME(ALobbyGameState, Bots);
 }
 

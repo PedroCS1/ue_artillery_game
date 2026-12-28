@@ -33,6 +33,10 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Room")
 	bool bReady = false;
 
+	/** Out of a Deathmatch: their tank was destroyed. Set by the server. */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
+	bool bEliminated = false;
+
 	/** Server only: the number of the last turn this player had. 0 if they have not played yet. */
 	int32 LastTurnNumber = 0;
 

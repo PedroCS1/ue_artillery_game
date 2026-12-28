@@ -1,6 +1,7 @@
 #include "ArtilleryHUD.h"
 
 #include "ArtilleryGameState.h"
+#include "ArtilleryPlayerController.h"
 #include "ArtilleryPlayerState.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
@@ -22,6 +23,13 @@ void AArtilleryHUD::DrawHUD()
 	const float Scale = Canvas->ClipY / 1080.0f;
 	DrawTanks(Scale);
 	DrawWind(Scale);
+	DrawMatch(Scale);
+	const AArtilleryGameState* GameState = GetWorld()->GetGameState<AArtilleryGameState>();
+	if (GameState && GameState->GetMatch().bEnded)
+	{
+		DrawResult(Scale);
+		return;
+	}
 	DrawTurn(Scale);
 
 	const ATankPawn* Tank = Cast<ATankPawn>(GetOwningPawn());
@@ -208,13 +216,6 @@ void AArtilleryHUD::DrawWind(float Scale)
 		Disc.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Disc);
 	};
-	const auto DrawCentered = [this, &Center](const FString& Text, UFont* Font, float Y, float TextScale)
-	{
-		float Width = 0.0f;
-		float Height = 0.0f;
-		GetTextSize(Text, Width, Height, Font, TextScale);
-		DrawText(Text, FLinearColor::White, Center.X - Width * 0.5f, Y - Height * 0.5f, Font, TextScale);
-	};
 
 	DrawDisc(Radius + 6.0f * Scale, FLinearColor::White);
 	DrawDisc(Radius, FLinearColor(0.01f, 0.02f, 0.05f));
@@ -239,7 +240,7 @@ void AArtilleryHUD::DrawWind(float Scale)
 		DrawArrow(0.0f, Color);
 	}
 
-	DrawCentered(FString::FromInt(Force), GEngine->GetLargeFont(), Center.Y, 4.0f * Scale);
+	DrawCenteredText(FString::FromInt(Force), FLinearColor::White, Center, GEngine->GetLargeFont(), 4.0f * Scale);
 
 	FString Label = TEXT("WIND");
 	if (!FMath::IsNearlyZero(Wind.Y))
@@ -247,7 +248,64 @@ void AArtilleryHUD::DrawWind(float Scale)
 		Label += Wind.Y > 0.0 ? TEXT(" NEAR") : TEXT(" FAR");
 	}
 	// Below the longest arrow, so the two never overlap.
-	DrawCentered(Label, GEngine->GetMediumFont(), Center.Y + Radius + 72.0f * Scale, 1.5f * Scale);
+	DrawCenteredText(Label, FLinearColor::White, Center + FVector2D(0.0, Radius + 72.0f * Scale), GEngine->GetMediumFont(), 1.5f * Scale);
+}
+
+void AArtilleryHUD::DrawMatch(float Scale)
+{
+	const AArtilleryGameState* GameState = GetWorld()->GetGameState<AArtilleryGameState>();
+	if (!GameState)
+	{
+		return;
+	}
+	const FMatchInfo& Match = GameState->GetMatch();
+	const bool bScore = Match.Mode == EMatchMode::Score;
+	const auto DrawTeam = [this, Scale](float X, const TCHAR* Name, int32 Number, const FLinearColor& Color)
+	{
+		const FVector2D Size(150.0 * Scale, 96.0 * Scale);
+		const FVector2D Center(Canvas->ClipX * 0.5 + X * Scale, 120.0 * Scale);
+		DrawRect(Color, Center.X - Size.X * 0.5, Center.Y - Size.Y * 0.5, Size.X, Size.Y);
+		DrawCenteredText(Name, FLinearColor::White, Center - FVector2D(0.0, 30.0 * Scale), GEngine->GetMediumFont(), 1.5f * Scale);
+		DrawCenteredText(FString::FromInt(Number), FLinearColor::White, Center + FVector2D(0.0, 14.0 * Scale), GEngine->GetLargeFont(), 3.5f * Scale);
+	};
+	DrawTeam(-230.0f, TEXT("BLUE"), bScore ? Match.BlueScore : GameState->CountPlayersLeft(ETeam::Blue), FLinearColor(0.04f, 0.25f, 0.85f, 0.8f));
+	DrawTeam(230.0f, TEXT("RED"), bScore ? Match.RedScore : GameState->CountPlayersLeft(ETeam::Red), FLinearColor(0.75f, 0.06f, 0.05f, 0.8f));
+
+	FString Label = TEXT("TANKS LEFT");
+	if (bScore)
+	{
+		Label = Match.Rounds > 0 ? FString::Printf(TEXT("ROUND %d / %d"), Match.Round, Match.Rounds) : FString::Printf(TEXT("ROUND %d"), Match.Round);
+	}
+	DrawCenteredText(Label, FLinearColor::White, FVector2D(Canvas->ClipX * 0.5, 285.0 * Scale), GEngine->GetMediumFont(), 1.8f * Scale);
+}
+
+void AArtilleryHUD::DrawResult(float Scale)
+{
+	const FMatchInfo& Match = GetWorld()->GetGameState<AArtilleryGameState>()->GetMatch();
+	FString Text = TEXT("DRAW");
+	FLinearColor Color = FLinearColor::White;
+	if (Match.Winner != ETeam::None)
+	{
+		const bool bBlue = Match.Winner == ETeam::Blue;
+		Text = bBlue ? TEXT("BLUE TEAM WINS") : TEXT("RED TEAM WINS");
+		Color = bBlue ? FLinearColor(0.1f, 0.6f, 1.0f) : FLinearColor(1.0f, 0.1f, 0.05f);
+	}
+	const FVector2D Center(Canvas->ClipX * 0.5, Canvas->ClipY * 0.45);
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.75f), 0.0f, Center.Y - 100.0f * Scale, Canvas->ClipX, 200.0f * Scale);
+	DrawCenteredText(Text, Color, Center - FVector2D(0.0, 20.0 * Scale), GEngine->GetLargeFont(), 6.0f * Scale);
+	if (const AArtilleryPlayerController* Controller = Cast<AArtilleryPlayerController>(GetOwningPlayerController()))
+	{
+		DrawCenteredText(FString::Printf(TEXT("Back to the menu in %d"), FMath::CeilToInt(Controller->GetTimeUntilMenu())), FLinearColor::White,
+			Center + FVector2D(0.0, 65.0 * Scale), GEngine->GetMediumFont(), 1.8f * Scale);
+	}
+}
+
+void AArtilleryHUD::DrawCenteredText(const FString& Text, const FLinearColor& Color, const FVector2D& Center, UFont* Font, float TextScale)
+{
+	float Width = 0.0f;
+	float Height = 0.0f;
+	GetTextSize(Text, Width, Height, Font, TextScale);
+	DrawText(Text, Color, Center.X - Width * 0.5f, Center.Y - Height * 0.5f, Font, TextScale);
 }
 
 void AArtilleryHUD::DrawTurn(float Scale)

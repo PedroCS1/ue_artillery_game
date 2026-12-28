@@ -90,6 +90,7 @@ void AProjectileBase::OnRep_LaunchState()
 void AProjectileBase::BeginPlay()
 {
 	Super::BeginPlay();
+	Shooter = GetInstigatorController();
 
 	// The shell starts at the shooter's muzzle, inside or beside its collision.
 	Collision->IgnoreActorWhenMoving(GetInstigator(), true);
@@ -139,7 +140,7 @@ void AProjectileBase::DamageTanks()
 		const float Damage = GetDamageAt(It->GetDistanceToPoint(ImpactLocation));
 		if (Damage > 0.0f)
 		{
-			UGameplayStatics::ApplyDamage(*It, Damage, GetInstigatorController(), this, nullptr);
+			UGameplayStatics::ApplyDamage(*It, Damage, Shooter.Get(), this, nullptr);
 		}
 	}
 }

@@ -135,6 +135,8 @@ namespace
 				if (Match && Match->GetTurn().Phase == ETurnPhase::Acting)
 				{
 					CheckMatch(ETeam::Blue, 2, 1);
+					Test.TestTrue(TEXT("The match has the chosen mode"), Match->GetMatch().Mode == EMatchMode::Deathmatch);
+					Test.TestEqual(TEXT("The match has the chosen rounds"), Match->GetMatch().Rounds, 15);
 					TArray<FString> Bots;
 					for (const APlayerState* Other : Match->PlayerArray)
 					{
@@ -195,7 +197,10 @@ namespace
 			GameMode.SelectMap(99);
 			Test.TestEqual(TEXT("An unknown map is ignored"), Lobby->MapIndex, 0);
 			GameMode.SelectMap(1);
-			Test.TestTrue(TEXT("The address has the map and bots"), GameMode.GetMatchURL().EndsWith(TEXT("Lvl_ArtilleryTest?RedBots=Hard,Easy?BlueBots=")));
+			Test.TestTrue(TEXT("The address has the map and bots"), GameMode.GetMatchURL().EndsWith(TEXT("Lvl_ArtilleryTest?Mode=Score?Rounds=10?RedBots=Hard,Easy?BlueBots=")));
+			GameMode.SelectMode(EMatchMode::Deathmatch);
+			GameMode.CycleRounds();
+			Test.TestTrue(TEXT("The address has the chosen mode"), GameMode.GetMatchURL().Contains(TEXT("?Mode=Deathmatch?Rounds=15?")));
 
 			Controller.ServerSetReady(false);
 			CannotStart(TEXT("the host is not ready"));

@@ -6,7 +6,7 @@
 
 class ATankPawn;
 
-/** Draws every tank's name and health, the aim of the local and the acting tank, the local tank's health, movement and power bars, the current turn and the wind. */
+/** Draws every tank's name and health, the aim of the local and the acting tank, the local tank's health, movement and power bars, the current turn, the score and the wind. */
 UCLASS()
 class AArtilleryHUD : public AHUD
 {
@@ -17,6 +17,14 @@ public:
 
 private:
 	void DrawWind(float Scale);
+
+	/** Both teams beside the wind: points and the round, or the tanks left in a Deathmatch. */
+	void DrawMatch(float Scale);
+
+	/** Who won, once the match has ended. */
+	void DrawResult(float Scale);
+
+	void DrawCenteredText(const FString& Text, const FLinearColor& Color, const FVector2D& Center, UFont* Font, float TextScale);
 
 	void DrawTanks(float Scale);
 

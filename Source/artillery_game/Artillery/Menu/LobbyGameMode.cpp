@@ -123,6 +123,25 @@ void ALobbyGameMode::SelectMap(int32 MapIndex)
 	}
 }
 
+void ALobbyGameMode::SelectMode(EMatchMode Mode)
+{
+	if (!bStarting)
+	{
+		GetLobby().Mode = Mode;
+	}
+}
+
+void ALobbyGameMode::CycleRounds()
+{
+	constexpr int32 Step = 5;
+	constexpr int32 MostRounds = 20;
+	if (!bStarting)
+	{
+		int32& Rounds = GetLobby().Rounds;
+		Rounds = Rounds >= MostRounds ? Step : Rounds + Step;
+	}
+}
+
 FString ALobbyGameMode::GetMatchURL() const
 {
 	const TArray<FRoomMap>& Maps = GetDefault<URoomSettings>()->Maps;
@@ -138,7 +157,8 @@ FString ALobbyGameMode::GetMatchURL() const
 			return StaticEnum<EBotDifficulty>()->GetNameStringByValue(static_cast<int64>(Lobby.Bots[Index].Difficulty));
 		});
 	};
-	return FString::Printf(TEXT("%s?RedBots=%s?BlueBots=%s"), *Maps[Lobby.MapIndex].Map.GetLongPackageName(), *ListBots(ETeam::Red), *ListBots(ETeam::Blue));
+	return FString::Printf(TEXT("%s?Mode=%s?Rounds=%d?RedBots=%s?BlueBots=%s"), *Maps[Lobby.MapIndex].Map.GetLongPackageName(),
+		*StaticEnum<EMatchMode>()->GetNameStringByValue(static_cast<int64>(Lobby.Mode)), Lobby.Rounds, *ListBots(ETeam::Red), *ListBots(ETeam::Blue));
 }
 
 void ALobbyGameMode::StartMatch()

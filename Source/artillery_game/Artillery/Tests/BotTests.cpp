@@ -46,6 +46,8 @@ namespace
 				Test.AddInfo(FString::Printf(TEXT("Random seed %d"), Seed));
 				FMath::RandInit(Seed);
 				FMath::SRandInit(Seed);
+				// No last round, so the match goes on until enough shots were fired.
+				GameMode->SetRules(EMatchMode::Score, 0);
 				GameMode->FillWithBots(Difficulty);
 			}
 

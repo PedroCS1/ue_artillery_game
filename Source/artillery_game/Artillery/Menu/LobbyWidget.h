@@ -33,7 +33,7 @@ struct FLobbyTeamColumn
 	TObjectPtr<UMenuButton> AddBotButton;
 };
 
-/** The room: red team on the left, blue on the right, and the map and vehicle lists between them. */
+/** The room: red team on the left, blue on the right, and the map, mode and vehicle lists between them. */
 UCLASS()
 class ULobbyWidget : public UUserWidget
 {
@@ -54,6 +54,8 @@ private:
 	void RefreshTeam(const FLobbyTeamColumn& Column, const ALobbyGameState& Lobby, ETeam Team);
 
 	void ChooseMap(int32 Index);
+	void ChooseMode(int32 Index);
+	void ChangeRounds();
 	void ChooseVehicle(int32 Index);
 	void ToggleReady();
 	void StartMatch();
@@ -69,6 +71,14 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UMenuButton>> MapButtons;
+
+	/** In the order of EMatchMode. */
+	UPROPERTY()
+	TArray<TObjectPtr<UMenuButton>> ModeButtons;
+
+	/** Only visible for modes that are played in rounds. */
+	UPROPERTY()
+	TObjectPtr<UMenuButton> RoundsButton;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UMenuButton>> VehicleButtons;

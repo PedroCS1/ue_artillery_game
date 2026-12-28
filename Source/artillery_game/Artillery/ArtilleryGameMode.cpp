@@ -6,12 +6,21 @@
 #include "ArtilleryPlayerState.h"
 #include "BotController.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "ProjectileBase.h"
 #include "RoomSettings.h"
 #include "TankPawn.h"
 #include "TimerManager.h"
 #include "WeaponComponent.h"
+
+namespace
+{
+	/** Longest wait for falling tanks before the next turn. A tank wedged in a hole may count as falling forever. */
+	constexpr double MaxFallWait = 3.0;
+	constexpr float FallCheckInterval = 0.1f;
+}
 
 AArtilleryGameMode::AArtilleryGameMode()
 {
@@ -34,6 +43,30 @@ void AArtilleryGameMode::InitGame(const FString& MapName, const FString& Options
 	StartingBots.Add(EBotDifficulty::Easy, UGameplayStatics::GetIntOption(Options, TEXT("EasyBots"), StartingBots.FindRef(EBotDifficulty::Easy)));
 	StartingBots.Add(EBotDifficulty::Medium, UGameplayStatics::GetIntOption(Options, TEXT("MediumBots"), StartingBots.FindRef(EBotDifficulty::Medium)));
 	StartingBots.Add(EBotDifficulty::Hard, UGameplayStatics::GetIntOption(Options, TEXT("HardBots"), StartingBots.FindRef(EBotDifficulty::Hard)));
+
+	const int64 ChosenMode = StaticEnum<EMatchMode>()->GetValueByNameString(UGameplayStatics::ParseOption(Options, TEXT("Mode")));
+	if (ChosenMode != INDEX_NONE)
+	{
+		Mode = static_cast<EMatchMode>(ChosenMode);
+	}
+	Rounds = FMath::Max(UGameplayStatics::GetIntOption(Options, TEXT("Rounds"), Rounds), 0);
+}
+
+void AArtilleryGameMode::InitGameState()
+{
+	Super::InitGameState();
+	SetRules(Mode, Rounds);
+}
+
+void AArtilleryGameMode::SetRules(EMatchMode NewMode, int32 NewRounds)
+{
+	Mode = NewMode;
+	Rounds = NewRounds;
+	TurnsThisRound = 0;
+	FMatchInfo Match;
+	Match.Mode = Mode;
+	Match.Rounds = Rounds;
+	GetGameState<AArtilleryGameState>()->SetMatch(Match);
 }
 
 void AArtilleryGameMode::PostLogin(APlayerController* NewPlayer)
@@ -97,12 +130,22 @@ UClass* AArtilleryGameMode::GetDefaultPawnClassForController_Implementation(ACon
 
 void AArtilleryGameMode::ScheduleNextTurn(float Delay)
 {
+	FallWaitEnd = GetWorld()->GetTimeSeconds() + Delay + MaxFallWait;
 	// A timer of 0 seconds would never run. The shortest one runs on the next frame.
 	GetWorldTimerManager().SetTimer(TurnTimer, this, &AArtilleryGameMode::StartNextTurn, FMath::Max(Delay, UE_KINDA_SMALL_NUMBER), false);
 }
 
 void AArtilleryGameMode::StartNextTurn()
 {
+	if (ShouldWaitForFalls())
+	{
+		GetWorldTimerManager().SetTimer(TurnTimer, this, &AArtilleryGameMode::StartNextTurn, FallCheckInterval, false);
+		return;
+	}
+	if (TryEndMatch())
+	{
+		return;
+	}
 	AArtilleryPlayerState* Player = FindNextPlayer();
 	if (!Player)
 	{
@@ -111,6 +154,7 @@ void AArtilleryGameMode::StartNextTurn()
 		return;
 	}
 	Player->LastTurnNumber = ++TurnNumber;
+	++TurnsThisRound;
 
 	if (!IsValid(Player->GetPawn()))
 	{
@@ -134,6 +178,103 @@ void AArtilleryGameMode::StartNextTurn()
 	Turn.EndTime = GameState->GetServerWorldTimeSeconds() + TurnDuration;
 	GetGameState<AArtilleryGameState>()->SetTurn(Turn);
 	GetWorldTimerManager().SetTimer(TurnTimer, this, &AArtilleryGameMode::HandleTurnTimeout, TurnDuration, false);
+}
+
+bool AArtilleryGameMode::ShouldWaitForFalls() const
+{
+	if (GetWorld()->GetTimeSeconds() >= FallWaitEnd)
+	{
+		return false;
+	}
+	for (TActorIterator<ATankPawn> It(GetWorld()); It; ++It)
+	{
+		if (It->GetCharacterMovement()->IsFalling())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+int32 AArtilleryGameMode::GetTurnsPerRound() const
+{
+	const AArtilleryGameState* State = GetGameState<AArtilleryGameState>();
+	const int32 Blue = State->CountPlayersLeft(ETeam::Blue);
+	const int32 Red = State->CountPlayersLeft(ETeam::Red);
+	return Blue > 0 && Red > 0 ? 2 * FMath::Max(Blue, Red) : Blue + Red;
+}
+
+bool AArtilleryGameMode::IsTeamOut() const
+{
+	const AArtilleryGameState* State = GetGameState<AArtilleryGameState>();
+	return Mode == EMatchMode::Deathmatch && bHadBothTeams
+		&& (State->CountPlayersLeft(ETeam::Blue) == 0 || State->CountPlayersLeft(ETeam::Red) == 0);
+}
+
+bool AArtilleryGameMode::TryEndMatch()
+{
+	AArtilleryGameState* State = GetGameState<AArtilleryGameState>();
+	const int32 Blue = State->CountPlayersLeft(ETeam::Blue);
+	const int32 Red = State->CountPlayersLeft(ETeam::Red);
+	bHadBothTeams |= Blue > 0 && Red > 0;
+
+	FMatchInfo Match = State->GetMatch();
+	int32 BlueResult = Match.BlueScore;
+	int32 RedResult = Match.RedScore;
+	if (Mode == EMatchMode::Deathmatch)
+	{
+		Match.bEnded = IsTeamOut();
+		BlueResult = Blue;
+		RedResult = Red;
+	}
+	else if (TurnsThisRound > 0 && TurnsThisRound >= GetTurnsPerRound())
+	{
+		Match.bEnded = Rounds > 0 && Match.Round >= Rounds;
+		if (!Match.bEnded)
+		{
+			++Match.Round;
+			TurnsThisRound = 0;
+		}
+		State->SetMatch(Match);
+	}
+	if (!Match.bEnded)
+	{
+		return false;
+	}
+	Match.Winner = BlueResult == RedResult ? ETeam::None : BlueResult > RedResult ? ETeam::Blue : ETeam::Red;
+	State->SetMatch(Match);
+	EndMatch();
+	return true;
+}
+
+void AArtilleryGameMode::HandleTankDeath(const ATankPawn& Tank, const AController* Killer)
+{
+	AArtilleryGameState* State = GetGameState<AArtilleryGameState>();
+	AArtilleryPlayerState* Victim = Tank.GetPlayerState<AArtilleryPlayerState>();
+	FMatchInfo Match = State->GetMatch();
+	if (!Victim || Match.bEnded)
+	{
+		return;
+	}
+	if (Mode == EMatchMode::Deathmatch)
+	{
+		Victim->bEliminated = true;
+		Victim->ForceNetUpdate();
+		if (ActiveTank.IsValid() && IsTeamOut())
+		{
+			// Nobody is left to shoot at, so the turn does not have to run out first.
+			EndTurn(ETurnPhase::Waiting);
+			ScheduleNextTurn(0.0f);
+		}
+		return;
+	}
+
+	// An enemy's kill is worth a point. Dying alone or by the hand of their own team costs one.
+	const AArtilleryPlayerState* KillerState = Killer ? Killer->GetPlayerState<AArtilleryPlayerState>() : nullptr;
+	const bool bByEnemy = KillerState && KillerState->Team != Victim->Team;
+	const ETeam ScoringTeam = bByEnemy ? KillerState->Team : Victim->Team;
+	(ScoringTeam == ETeam::Blue ? Match.BlueScore : Match.RedScore) += bByEnemy ? 1 : -1;
+	State->SetMatch(Match);
 }
 
 void AArtilleryGameMode::EndTurn(ETurnPhase NextPhase)
@@ -188,7 +329,7 @@ AArtilleryPlayerState* AArtilleryGameMode::FindNextPlayer() const
 	for (APlayerState* Player : GameState->PlayerArray)
 	{
 		AArtilleryPlayerState* Candidate = Cast<AArtilleryPlayerState>(Player);
-		if (!Candidate || !Candidate->GetOwningController() || Candidate->IsOnlyASpectator())
+		if (!Candidate || !Candidate->GetOwningController() || Candidate->IsOnlyASpectator() || Candidate->bEliminated)
 		{
 			continue;
 		}

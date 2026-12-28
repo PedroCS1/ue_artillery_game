@@ -1,5 +1,6 @@
 #include "TankPawn.h"
 
+#include "ArtilleryGameMode.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -16,6 +17,8 @@ namespace
 	constexpr double AimSendInterval = 0.05;
 	constexpr float RemoteAimInterpSpeed = 15.0f;
 	constexpr float HullTiltInterpSpeed = 10.0f;
+	/** Time for a tank to fall off the map after the ground below it was shot away. */
+	constexpr double FallBlameTime = 6.0;
 }
 
 ATankPawn::ATankPawn(const FObjectInitializer& ObjectInitializer)
@@ -67,11 +70,32 @@ float ATankPawn::TakeDamage(float Damage, const FDamageEvent& DamageEvent, ACont
 		return 0.0f;
 	}
 	const float Lost = Health->ApplyDamage(Allowed);
+	LastAttacker = EventInstigator;
+	LastHurtTime = GetWorld()->GetTimeSeconds();
 	if (Health->IsDead())
 	{
+		ReportDeath(EventInstigator);
 		Destroy();
 	}
 	return Lost;
+}
+
+void ATankPawn::FellOutOfWorld(const UDamageType& DamageType)
+{
+	if (HasAuthority() && !IsActorBeingDestroyed())
+	{
+		const bool bPushed = LastAttacker.IsValid() && GetWorld()->GetTimeSeconds() - LastHurtTime < FallBlameTime;
+		ReportDeath(bPushed ? LastAttacker.Get() : nullptr);
+	}
+	Super::FellOutOfWorld(DamageType);
+}
+
+void ATankPawn::ReportDeath(const AController* Killer) const
+{
+	if (AArtilleryGameMode* GameMode = GetWorld()->GetAuthGameMode<AArtilleryGameMode>())
+	{
+		GameMode->HandleTankDeath(*this, Killer);
+	}
 }
 
 float ATankPawn::GetDistanceToPoint(const FVector& Point) const

@@ -39,7 +39,10 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** Server only. A tank with no health left is destroyed. The game mode brings its player back. */
+	/** A fall soon after being hurt counts as a kill for whoever did it. */
+	virtual void FellOutOfWorld(const UDamageType& DamageType) override;
+
+	/** Server only. A tank with no health left is destroyed. The game mode decides whether its player returns. */
 	virtual float TakeDamage(float Damage, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
 	/** Distance from the tank's collision to a point. 0 inside it. */
@@ -152,6 +155,9 @@ protected:
 	float AimSpeed = 35.0f;
 
 private:
+	/** Server only: tells the game mode that the tank is about to be destroyed. */
+	void ReportDeath(const AController* Killer) const;
+
 	void OnMoveInput(const FInputActionValue& Value);
 	void OnAimInput(const FInputActionValue& Value);
 	void OnFirePressed();
@@ -178,6 +184,10 @@ private:
 
 	/** The turn the owner last refilled for. */
 	int32 KnownTurnId = 0;
+
+	/** Server only: who hurt the tank last, and when. */
+	TWeakObjectPtr<AController> LastAttacker;
+	double LastHurtTime = 0.0;
 
 	float LastSentAimAngle = 20.0f;
 	double NextAimSendTime = 0.0;

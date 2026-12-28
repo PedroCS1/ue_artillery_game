@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameState.h"
+#include "MatchTypes.h"
 #include "ArtilleryGameState.generated.h"
 
 class UWindComponent;
@@ -50,6 +51,14 @@ public:
 	/** Server only. */
 	void SetTurn(const FTurnInfo& NewTurn);
 
+	const FMatchInfo& GetMatch() const { return Match; }
+
+	/** Server only. */
+	void SetMatch(const FMatchInfo& NewMatch);
+
+	/** Players and bots of a team that are still in the match. */
+	int32 CountPlayersLeft(ETeam Team) const;
+
 	/** Seconds the current player has left to act. 0 outside of the acting phase. */
 	UFUNCTION(BlueprintPure, Category = "Turn")
 	float GetTurnTimeLeft() const;
@@ -63,4 +72,7 @@ protected:
 private:
 	UPROPERTY(Replicated)
 	FTurnInfo Turn;
+
+	UPROPERTY(Replicated)
+	FMatchInfo Match;
 };

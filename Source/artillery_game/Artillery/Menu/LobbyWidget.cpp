@@ -61,6 +61,10 @@ void ULobbyWidget::NativeOnInitialized()
 		MapNames.Add(Map.Name);
 	}
 	MapButtons = BuildList(*Lists, LOCTEXT("Map", "MAP"), MapNames, &ULobbyWidget::ChooseMap);
+	ModeButtons = BuildList(*Lists, LOCTEXT("Mode", "MODE"), { LOCTEXT("Score", "Score"), LOCTEXT("Deathmatch", "Deathmatch") }, &ULobbyWidget::ChooseMode);
+	RoundsButton = UMenuButton::Make(*WidgetTree, FText::GetEmpty(), 20);
+	RoundsButton->OnPressedNative.AddUObject(this, &ULobbyWidget::ChangeRounds);
+	Lists->AddChildToVerticalBox(RoundsButton)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
 	TArray<FText> VehicleNames;
 	for (const FRoomVehicle& Vehicle : GetDefault<URoomSettings>()->Vehicles)
 	{
@@ -160,6 +164,22 @@ void ULobbyWidget::ChooseMap(int32 Index)
 	}
 }
 
+void ULobbyWidget::ChooseMode(int32 Index)
+{
+	if (ALobbyGameMode* GameMode = GetHostGameMode())
+	{
+		GameMode->SelectMode(static_cast<EMatchMode>(Index));
+	}
+}
+
+void ULobbyWidget::ChangeRounds()
+{
+	if (ALobbyGameMode* GameMode = GetHostGameMode())
+	{
+		GameMode->CycleRounds();
+	}
+}
+
 void ULobbyWidget::ChooseVehicle(int32 Index)
 {
 	GetOwningPlayer<ALobbyPlayerController>()->ServerSetVehicle(Index);
@@ -232,6 +252,15 @@ void ULobbyWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 		MapButtons[Index]->SetHighlighted(Index == Lobby->MapIndex);
 		MapButtons[Index]->SetIsEnabled(bHost);
 	}
+	for (int32 Index = 0; Index < ModeButtons.Num(); ++Index)
+	{
+		ModeButtons[Index]->SetHighlighted(Index == static_cast<int32>(Lobby->Mode));
+		ModeButtons[Index]->SetIsEnabled(bHost);
+	}
+	RoundsButton->SetLabel(FText::Format(LOCTEXT("Rounds", "Rounds: {0}"), Lobby->Rounds));
+	RoundsButton->SetIsEnabled(bHost);
+	// Hidden rather than collapsed, so the vehicles below do not move.
+	RoundsButton->SetVisibility(Lobby->Mode == EMatchMode::Score ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
 	for (int32 Index = 0; Index < VehicleButtons.Num(); ++Index)
 	{
 		VehicleButtons[Index]->SetHighlighted(Index == Me->VehicleIndex);

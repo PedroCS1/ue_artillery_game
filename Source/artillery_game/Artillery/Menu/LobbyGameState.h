@@ -4,6 +4,7 @@
 #include "ArtilleryPlayerState.h"
 #include "BotTypes.h"
 #include "GameFramework/GameStateBase.h"
+#include "MatchTypes.h"
 #include "LobbyGameState.generated.h"
 
 /** A place in a team that the host gave to a bot. */
@@ -36,6 +37,13 @@ public:
 	/** Index into the maps in the room settings. */
 	UPROPERTY(Replicated)
 	int32 MapIndex = 0;
+
+	UPROPERTY(Replicated)
+	EMatchMode Mode = EMatchMode::Score;
+
+	/** Length of a Score match. */
+	UPROPERTY(Replicated)
+	int32 Rounds = 10;
 
 	/** The bots of both teams, in the order they were added. */
 	UPROPERTY(Replicated)
