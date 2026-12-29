@@ -41,6 +41,9 @@ private:
 	TObjectPtr<UTextBlock> StatusText;
 
 	UPROPERTY()
+	TObjectPtr<UMenuButton> VehicleButton;
+
+	UPROPERTY()
 	TObjectPtr<UMenuButton> DifficultyButton;
 
 	UPROPERTY()

@@ -9,6 +9,7 @@
 #include "EngineUtils.h"
 #include "HealthComponent.h"
 #include "ProjectileBase.h"
+#include "RoomSettings.h"
 #include "TankPawn.h"
 #include "Tests/AutomationCommon.h"
 
@@ -48,7 +49,11 @@ namespace
 				FMath::SRandInit(Seed);
 				// No last round, so the match goes on until enough shots were fired.
 				GameMode->SetRules(EMatchMode::Score, 0);
-				GameMode->FillWithBots(Difficulty);
+				// Every vehicle takes part, because their barrels are at different heights.
+				const int32 NumVehicles = GetDefault<URoomSettings>()->Vehicles.Num();
+				for (int32 Bot = 0; GameMode->AddBotInVehicle(Difficulty, Bot % NumVehicles); ++Bot)
+				{
+				}
 			}
 
 			// The test needs to see what each shell hit, so no tank may be destroyed.

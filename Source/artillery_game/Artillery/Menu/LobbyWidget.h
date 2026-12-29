@@ -48,7 +48,7 @@ protected:
 private:
 	void BuildTeam(UHorizontalBox& Row, FLobbyTeamColumn& Column, ETeam Team);
 
-	/** A heading with one button for each name. */
+	/** A heading with one button for each name, two in a row. */
 	TArray<TObjectPtr<UMenuButton>> BuildList(UVerticalBox& Parent, const FText& Heading, const TArray<FText>& Names, void (ULobbyWidget::*OnChosen)(int32));
 
 	void RefreshTeam(const FLobbyTeamColumn& Column, const ALobbyGameState& Lobby, ETeam Team);
@@ -82,6 +82,13 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UMenuButton>> VehicleButtons;
+
+	/** The stats of the vehicle the player has chosen. */
+	UPROPERTY()
+	TObjectPtr<UTextBlock> VehicleStatsText;
+
+	/** In the order of the room settings. Read once, because the screen is updated every frame. */
+	TArray<FText> VehicleStats;
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> CodeText;

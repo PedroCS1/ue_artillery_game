@@ -19,6 +19,7 @@ enum class ETurnPhase : uint8;
  * waits until the shell has hit something or destroyed itself, and then for NextTurnDelay.
  * Bots can be added at match start with the options ?EasyBots=1?MediumBots=1?HardBots=1.
  * A room chooses their teams as well, with ?RedBots=Easy,Hard?BlueBots=Medium. The other bot options are then ignored.
+ * A bot's vehicle can follow its level, as in Hard-2. The number is its place in the room settings, from 0.
  */
 UCLASS()
 class AArtilleryGameMode : public AGameMode
@@ -41,6 +42,10 @@ public:
 	/** Adds one bot. False if the match is full. In the host's console: AddBot Hard */
 	UFUNCTION(Exec, BlueprintCallable, Category = "Bots")
 	bool AddBot(EBotDifficulty Difficulty);
+
+	/** The same, in a vehicle from the room settings, counted from 0. In the host's console: AddBotInVehicle Hard 2 */
+	UFUNCTION(Exec, BlueprintCallable, Category = "Bots")
+	bool AddBotInVehicle(EBotDifficulty Difficulty, int32 VehicleIndex);
 
 	/** Fills every empty place with bots. In the host's console: FillWithBots Medium */
 	UFUNCTION(Exec, BlueprintCallable, Category = "Bots")
@@ -139,7 +144,7 @@ private:
 
 	ETeam GetSmallerTeam() const;
 
-	/** False if the match is full. */
-	bool SpawnBot(EBotDifficulty Difficulty, ETeam Team);
+	/** False if the match is full. An unknown vehicle becomes the default one. */
+	bool SpawnBot(EBotDifficulty Difficulty, ETeam Team, int32 VehicleIndex = INDEX_NONE);
 	void SpawnRoomBots(const FString& Option, ETeam Team);
 };

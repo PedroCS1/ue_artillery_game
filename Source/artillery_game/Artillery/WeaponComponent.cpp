@@ -114,6 +114,7 @@ void UWeaponComponent::SpawnProjectile()
 	Launch.Velocity = Muzzle.GetRotation().GetForwardVector() * Speed;
 	Launch.Wind = GetWorld()->GetGameStateChecked<AArtilleryGameState>()->GetWind()->GetWind();
 	Projectile->Launch(Launch);
+	Projectile->ApplyStats(Tank->GetStats());
 	OnShotFired.Broadcast(*Projectile);
 	Projectile->FinishSpawning(Muzzle);
 }

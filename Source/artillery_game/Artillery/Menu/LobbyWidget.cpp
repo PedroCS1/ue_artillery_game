@@ -17,6 +17,7 @@
 #include "MenuStyle.h"
 #include "RoomSettings.h"
 #include "RoomSubsystem.h"
+#include "TankPawn.h"
 
 #define LOCTEXT_NAMESPACE "Lobby"
 
@@ -29,6 +30,20 @@ namespace
 		Size.Value = Share;
 		WidgetSlot->SetSize(Size);
 		WidgetSlot->SetPadding(Padding);
+	}
+
+	/** The stats as players see them: the standard tank has 100 of each. */
+	FText DescribeStats(const FRoomVehicle& Vehicle)
+	{
+		const UClass* Class = Vehicle.Vehicle.LoadSynchronous();
+		if (!Class)
+		{
+			return FText::GetEmpty();
+		}
+		const FVehicleStats& Stats = Class->GetDefaultObject<ATankPawn>()->GetBlueprintStats();
+		const auto ToPoints = [](float Stat) { return FMath::RoundToInt(Stat * 100.0f); };
+		return FText::Format(LOCTEXT("VehicleStats", "Armor {0}   Attack {1}\nDigging {2}   Speed {3}"),
+			ToPoints(Stats.Armor), ToPoints(Stats.Attack), ToPoints(Stats.Digging), ToPoints(Stats.Speed));
 	}
 }
 
@@ -69,8 +84,11 @@ void ULobbyWidget::NativeOnInitialized()
 	for (const FRoomVehicle& Vehicle : GetDefault<URoomSettings>()->Vehicles)
 	{
 		VehicleNames.Add(Vehicle.Name);
+		VehicleStats.Add(DescribeStats(Vehicle));
 	}
 	VehicleButtons = BuildList(*Lists, LOCTEXT("Vehicle", "YOUR VEHICLE"), VehicleNames, &ULobbyWidget::ChooseVehicle);
+	VehicleStatsText = MenuStyle::MakeText(*WidgetTree, FText::GetEmpty(), 17);
+	Lists->AddChildToVerticalBox(VehicleStatsText);
 
 	BuildTeam(*Middle, BlueColumn, ETeam::Blue);
 
@@ -141,11 +159,18 @@ TArray<TObjectPtr<UMenuButton>> ULobbyWidget::BuildList(UVerticalBox& Parent, co
 {
 	TArray<TObjectPtr<UMenuButton>> Buttons;
 	Parent.AddChildToVerticalBox(MenuStyle::MakeText(*WidgetTree, Heading, 20, MenuStyle::Muted, true))->SetPadding(FMargin(0.0f, 10.0f));
+	UHorizontalBox* Row = nullptr;
 	for (int32 Index = 0; Index < Names.Num(); ++Index)
 	{
+		const bool bLeft = Index % 2 == 0;
+		if (bLeft)
+		{
+			Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+			Parent.AddChildToVerticalBox(Row)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+		}
 		UMenuButton* Button = UMenuButton::Make(*WidgetTree, Names[Index], 20);
 		Button->OnPressedNative.AddUObject(this, OnChosen, Index);
-		Parent.AddChildToVerticalBox(Button)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+		AddFill(*Row, *Button, 1.0f, bLeft ? FMargin(0.0f, 0.0f, 4.0f, 0.0f) : FMargin(4.0f, 0.0f, 0.0f, 0.0f));
 		Buttons.Add(Button);
 	}
 	return Buttons;
@@ -265,6 +290,7 @@ void ULobbyWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	{
 		VehicleButtons[Index]->SetHighlighted(Index == Me->VehicleIndex);
 	}
+	VehicleStatsText->SetText(VehicleStats.IsValidIndex(Me->VehicleIndex) ? VehicleStats[Me->VehicleIndex] : FText::GetEmpty());
 
 	ReadyButton->SetLabel(Me->bReady ? LOCTEXT("CancelReady", "CANCEL READY") : LOCTEXT("Ready", "READY"));
 	const FText Problem = Lobby->GetStartProblem();

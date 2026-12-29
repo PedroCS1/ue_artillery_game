@@ -55,6 +55,15 @@ ATankPawn::ATankPawn(const FObjectInitializer& ObjectInitializer)
 	Health = CreateDefaultSubobject<UHealthComponent>(TEXT("Health"));
 }
 
+void ATankPawn::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+	if (HasAuthority())
+	{
+		ActiveStats = Stats;
+	}
+}
+
 void ATankPawn::BeginPlay()
 {
 	Super::BeginPlay();
@@ -69,7 +78,7 @@ float ATankPawn::TakeDamage(float Damage, const FDamageEvent& DamageEvent, ACont
 	{
 		return 0.0f;
 	}
-	const float Lost = Health->ApplyDamage(Allowed);
+	const float Lost = Health->ApplyDamage(Allowed / ActiveStats.Armor);
 	LastAttacker = EventInstigator;
 	LastHurtTime = GetWorld()->GetTimeSeconds();
 	if (Health->IsDead())
@@ -108,7 +117,7 @@ float ATankPawn::GetDistanceToPoint(const FVector& Point) const
 
 void ATankPawn::StartTurn()
 {
-	MovementLeft = MovementPerTurn;
+	MovementLeft = GetMovementPerTurn();
 	Weapon->ResetForTurn();
 	++TurnState.TurnId;
 	TurnState.MovementLeft = MovementLeft;
@@ -193,6 +202,7 @@ void ATankPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 void ATankPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(ATankPawn, ActiveStats, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ATankPawn, AimAngle, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(ATankPawn, TurnState, COND_OwnerOnly);
 }

@@ -43,6 +43,7 @@ Dedicated servers would probably need a source build of the engine, because the 
 | `ArtilleryGameState` | Current player, turn phase, timers, wind and team scores |
 | `ArtilleryPlayerState` | Team, ready status, kills, deaths and alive status |
 | `TankPawn` | Movement and aiming |
+| `VehicleStats` | Armor, attack, digging and speed of a vehicle |
 | `HealthComponent` | Health, damage and death |
 | `WeaponComponent` | Charging and firing |
 | `ProjectileBase` | Flight, impact and explosion |
@@ -77,6 +78,15 @@ These are assumptions and can be changed.
 - **Teams:** turns alternate blue and red, rotating through each team's living players. The host can start with fewer than 4v4 if both teams have someone.
 - **Turn:** 25 seconds. A tank can drive 8 m per turn, shown as a bar that empties as it moves. At zero it can still turn around, aim and fire.
 - **Health and damage:** 100 health. Damage is 40 at the center of the explosion and fades evenly to nothing 2.5 m away. Friendly fire and self-damage are on.
+- **Vehicles:** each has four stats, where 1 is the standard tank. Armor divides damage taken. Attack multiplies damage dealt. Digging multiplies crater radius and depth. Speed multiplies driving speed and the distance per turn. They are set on each vehicle's Blueprint (`Stats`). In play only the server's copy counts: it works out damage, craters and movement, and sends its stats to the clients. The host chooses the vehicles of the bots in a room. Bots added without a choice drive the standard tank.
+
+| Vehicle | Armor | Attack | Digging | Speed |
+|---|---|---|---|---|
+| Tank | 1 | 1 | 1 | 1 |
+| Scout | 0.75 | 0.85 | 0.8 | 1.6 |
+| Digger | 1 | 0.75 | 1.6 | 0.9 |
+| Heavy | 1.5 | 1.25 | 0.8 | 0.6 |
+
 - **Score mode:** 10 rounds, or 5, 15 or 20 if the host chooses. In a round both teams get the same number of turns, enough for everyone to play. An enemy kill gives +1, and a team kill or suicide gives -1. A tank that falls off the map within 6 seconds of being hurt counts as a kill for whoever hurt it. Equal scores are a draw.
 - **After a match:** the result stays on screen for 10 seconds, then everyone returns to the menu.
 - **Respawning (Score mode):** a player returns at a safe spawn point when their next turn begins.
@@ -172,7 +182,7 @@ Comes before terrain, so there are opponents to test against. Only the basic tea
 - [x] Room screen with teams, ready status, map and vehicle lists (`Lvl_Lobby`). Maps and vehicles are set in Project Settings > Game > Rooms
 - [x] Game mode and number of rounds chosen in the room
 - [x] Automated tests of the room rules (`Artillery.Room.Rules`) and of two games playing together (`Artillery.Room.TwoGames`)
-- [x] The host can add bots to each team, change their level and remove them
+- [x] The host can add bots to each team, change their level and vehicle, and remove them
 - [ ] Leave a match without closing the game
 - [ ] Single player, using the same room screen without going online
 - [ ] Results screen

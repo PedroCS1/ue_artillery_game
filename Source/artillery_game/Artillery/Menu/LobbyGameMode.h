@@ -32,6 +32,9 @@ public:
 	/** Easy, Medium, Hard, then Easy again. */
 	void CycleBotDifficulty(int32 BotIndex);
 
+	/** The next vehicle in the room settings, then the first again. */
+	void CycleBotVehicle(int32 BotIndex);
+
 	void SelectMap(int32 MapIndex);
 	void SelectMode(EMatchMode Mode);
 

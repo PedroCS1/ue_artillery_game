@@ -14,6 +14,7 @@
 #include "ShellMovementComponent.h"
 #include "TankPawn.h"
 #include "TimerManager.h"
+#include "VehicleStats.h"
 
 AProjectileBase::AProjectileBase()
 {
@@ -62,6 +63,13 @@ void AProjectileBase::Launch(const FProjectileLaunch& NewLaunch)
 {
 	LaunchState = NewLaunch;
 	ApplyLaunch();
+}
+
+void AProjectileBase::ApplyStats(const FVehicleStats& Stats)
+{
+	MaxDamage *= Stats.Attack;
+	CraterRadius *= Stats.Digging;
+	CraterDepth *= Stats.Digging;
 }
 
 float AProjectileBase::GetRadius() const

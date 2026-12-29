@@ -16,6 +16,15 @@
 
 #define LOCTEXT_NAMESPACE "Lobby"
 
+namespace
+{
+	FText GetVehicleName(int32 VehicleIndex)
+	{
+		const TArray<FRoomVehicle>& Vehicles = GetDefault<URoomSettings>()->Vehicles;
+		return Vehicles.IsValidIndex(VehicleIndex) ? Vehicles[VehicleIndex].Name : FText::GetEmpty();
+	}
+}
+
 void ULobbySlotWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
@@ -40,17 +49,26 @@ void ULobbySlotWidget::NativeOnInitialized()
 	NamesSlot->SetVerticalAlignment(VAlign_Center);
 
 	StatusText = MenuStyle::MakeText(*WidgetTree, FText::GetEmpty(), 18, FLinearColor::White, true);
+	VehicleButton = UMenuButton::Make(*WidgetTree, FText::GetEmpty(), 16);
+	VehicleButton->SetToolTipText(LOCTEXT("ChangeVehicle", "Change the bot's vehicle"));
 	DifficultyButton = UMenuButton::Make(*WidgetTree, FText::GetEmpty(), 16);
 	DifficultyButton->SetToolTipText(LOCTEXT("ChangeLevel", "Change the bot's level"));
 	RemoveButton = UMenuButton::Make(*WidgetTree, LOCTEXT("Remove", "X"), 16);
 	RemoveButton->SetToolTipText(LOCTEXT("RemoveBot", "Remove the bot"));
-	for (UWidget* Widget : { static_cast<UWidget*>(StatusText), static_cast<UWidget*>(DifficultyButton), static_cast<UWidget*>(RemoveButton) })
+	for (UWidget* Widget : { static_cast<UWidget*>(StatusText), static_cast<UWidget*>(VehicleButton), static_cast<UWidget*>(DifficultyButton), static_cast<UWidget*>(RemoveButton) })
 	{
 		UHorizontalBoxSlot* WidgetSlot = Row->AddChildToHorizontalBox(Widget);
 		WidgetSlot->SetVerticalAlignment(VAlign_Center);
 		WidgetSlot->SetPadding(FMargin(8.0f, 0.0f, 0.0f, 0.0f));
 	}
 
+	VehicleButton->OnPressedNative.AddWeakLambda(this, [this]
+	{
+		if (ALobbyGameMode* GameMode = GetHostGameMode())
+		{
+			GameMode->CycleBotVehicle(BotIndex);
+		}
+	});
 	DifficultyButton->OnPressedNative.AddWeakLambda(this, [this]
 	{
 		if (ALobbyGameMode* GameMode = GetHostGameMode())
@@ -76,6 +94,7 @@ ALobbyGameMode* ULobbySlotWidget::GetHostGameMode() const
 void ULobbySlotWidget::ShowBotButtons(bool bShow)
 {
 	const ESlateVisibility ButtonVisibility = bShow ? ESlateVisibility::Visible : ESlateVisibility::Collapsed;
+	VehicleButton->SetVisibility(ButtonVisibility);
 	DifficultyButton->SetVisibility(ButtonVisibility);
 	RemoveButton->SetVisibility(ButtonVisibility);
 	StatusText->SetVisibility(bShow ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
@@ -83,10 +102,9 @@ void ULobbySlotWidget::ShowBotButtons(bool bShow)
 
 void ULobbySlotWidget::ShowPlayer(const AArtilleryPlayerState& Player, bool bIsLocal)
 {
-	const TArray<FRoomVehicle>& Vehicles = GetDefault<URoomSettings>()->Vehicles;
 	NameText->SetText(FText::FromString(Player.GetPlayerName() + (bIsLocal ? TEXT(" (you)") : TEXT(""))));
 	NameText->SetColorAndOpacity(FLinearColor::White);
-	DetailText->SetText(Vehicles.IsValidIndex(Player.VehicleIndex) ? Vehicles[Player.VehicleIndex].Name : FText::GetEmpty());
+	DetailText->SetText(GetVehicleName(Player.VehicleIndex));
 	StatusText->SetText(Player.bReady ? LOCTEXT("Ready", "READY") : LOCTEXT("NotReadyYet", "NOT READY"));
 	StatusText->SetColorAndOpacity(Player.bReady ? MenuStyle::Good : MenuStyle::Muted);
 	ShowBotButtons(false);
@@ -98,9 +116,10 @@ void ULobbySlotWidget::ShowBot(const FLobbyBot& Bot, int32 NewBotIndex)
 	const FText Level = StaticEnum<EBotDifficulty>()->GetDisplayNameTextByValue(static_cast<int64>(Bot.Difficulty));
 	NameText->SetText(LOCTEXT("Bot", "Bot"));
 	NameText->SetColorAndOpacity(FLinearColor::White);
-	DetailText->SetText(LOCTEXT("ComputerPlayer", "Computer player"));
+	DetailText->SetText(GetVehicleName(Bot.VehicleIndex));
 	StatusText->SetText(Level.ToUpper());
 	StatusText->SetColorAndOpacity(MenuStyle::Muted);
+	VehicleButton->SetLabel(GetVehicleName(Bot.VehicleIndex).ToUpper());
 	DifficultyButton->SetLabel(Level.ToUpper());
 	ShowBotButtons(GetHostGameMode() != nullptr);
 }

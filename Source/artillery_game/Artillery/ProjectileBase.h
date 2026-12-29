@@ -11,6 +11,7 @@ class UShellMovementComponent;
 class USoundBase;
 class USphereComponent;
 class UStaticMeshComponent;
+struct FVehicleStats;
 
 DECLARE_MULTICAST_DELEGATE(FOnProjectileFinished);
 
@@ -48,6 +49,9 @@ public:
 	/** Server only. Call between deferred spawn and FinishSpawning. */
 	void Launch(const FProjectileLaunch& NewLaunch);
 
+	/** Server only: makes this shell as strong as the vehicle that fires it. Call once, before FinishSpawning. */
+	void ApplyStats(const FVehicleStats& Stats);
+
 	/** Server only. Fires once: when the shell hits something, or when it is removed without a hit, by MaxFlightTime or by leaving the map. */
 	FOnProjectileFinished OnFinished;
 
@@ -58,6 +62,8 @@ public:
 	float GetDamageAt(float Distance) const;
 
 	float GetMaxDamage() const { return MaxDamage; }
+	float GetCraterRadius() const { return CraterRadius; }
+	float GetCraterDepth() const { return CraterDepth; }
 
 	bool HasImpacted() const { return bHasImpacted; }
 

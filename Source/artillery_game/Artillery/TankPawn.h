@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "VehicleStats.h"
 #include "TankPawn.generated.h"
 
 class UHealthComponent;
@@ -37,6 +38,7 @@ class ATankPawn : public ACharacter
 public:
 	ATankPawn(const FObjectInitializer& ObjectInitializer);
 
+	virtual void PostInitializeComponents() override;
 	virtual void Tick(float DeltaSeconds) override;
 
 	/** A fall soon after being hurt counts as a kill for whoever did it. */
@@ -97,7 +99,16 @@ public:
 	void SpendMovement(float Distance);
 
 	/** Movement left this turn, from 0 to 1. */
-	float GetMoveFraction() const { return MovementLeft / MovementPerTurn; }
+	float GetMoveFraction() const { return MovementLeft / GetMovementPerTurn(); }
+
+	/** How far this vehicle can drive each turn, its speed included. */
+	float GetMovementPerTurn() const { return MovementPerTurn * ActiveStats.Speed; }
+
+	/** The stats in use. They always come from the server, whatever this computer's own files say. */
+	const FVehicleStats& GetStats() const { return ActiveStats; }
+
+	/** What this computer's Blueprint says. Only for showing a vehicle that is not in play. */
+	const FVehicleStats& GetBlueprintStats() const { return Stats; }
 
 	UWeaponComponent* GetWeapon() const { return Weapon; }
 	UHealthComponent* GetHealth() const { return Health; }
@@ -131,7 +142,15 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tank")
 	TObjectPtr<UHealthComponent> Health;
 
-	/** How far the tank can drive each turn. */
+	/** Set on each vehicle's Blueprint. In play only the server reads it, and sends it to everyone as ActiveStats. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tank")
+	FVehicleStats Stats;
+
+	/** Never copied from the local Blueprint on a client, so changing the game's files there has no effect. */
+	UPROPERTY(Replicated, VisibleInstanceOnly, Category = "Tank")
+	FVehicleStats ActiveStats;
+
+	/** How far a standard tank can drive each turn. */
 	UPROPERTY(EditDefaultsOnly, Category = "Tank|Movement", meta = (ClampMin = 1, Units = "cm"))
 	float MovementPerTurn = 800.0f;
 

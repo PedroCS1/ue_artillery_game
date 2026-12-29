@@ -115,6 +115,16 @@ void ALobbyGameMode::CycleBotDifficulty(int32 BotIndex)
 	}
 }
 
+void ALobbyGameMode::CycleBotVehicle(int32 BotIndex)
+{
+	const int32 NumVehicles = GetDefault<URoomSettings>()->Vehicles.Num();
+	if (!bStarting && NumVehicles > 0 && GetLobby().Bots.IsValidIndex(BotIndex))
+	{
+		int32& VehicleIndex = GetLobby().Bots[BotIndex].VehicleIndex;
+		VehicleIndex = (VehicleIndex + 1) % NumVehicles;
+	}
+}
+
 void ALobbyGameMode::SelectMap(int32 MapIndex)
 {
 	if (!bStarting && GetDefault<URoomSettings>()->Maps.IsValidIndex(MapIndex))
@@ -154,7 +164,8 @@ FString ALobbyGameMode::GetMatchURL() const
 	{
 		return FString::JoinBy(Lobby.GetBots(Team), TEXT(","), [&Lobby](int32 Index)
 		{
-			return StaticEnum<EBotDifficulty>()->GetNameStringByValue(static_cast<int64>(Lobby.Bots[Index].Difficulty));
+			const FLobbyBot& Bot = Lobby.Bots[Index];
+			return FString::Printf(TEXT("%s-%d"), *StaticEnum<EBotDifficulty>()->GetNameStringByValue(static_cast<int64>(Bot.Difficulty)), Bot.VehicleIndex);
 		});
 	};
 	return FString::Printf(TEXT("%s?Mode=%s?Rounds=%d?RedBots=%s?BlueBots=%s"), *Maps[Lobby.MapIndex].Map.GetLongPackageName(),

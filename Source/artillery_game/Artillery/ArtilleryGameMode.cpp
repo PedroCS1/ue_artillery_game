@@ -97,14 +97,17 @@ void AArtilleryGameMode::HandleMatchHasStarted()
 
 void AArtilleryGameMode::SpawnRoomBots(const FString& Option, ETeam Team)
 {
-	TArray<FString> Levels;
-	UGameplayStatics::ParseOption(OptionsString, Option).ParseIntoArray(Levels, TEXT(","));
-	for (const FString& Level : Levels)
+	TArray<FString> Bots;
+	UGameplayStatics::ParseOption(OptionsString, Option).ParseIntoArray(Bots, TEXT(","));
+	for (const FString& Bot : Bots)
 	{
+		FString Level = Bot;
+		FString Vehicle;
+		const int32 VehicleIndex = Bot.Split(TEXT("-"), &Level, &Vehicle) && Vehicle.IsNumeric() ? FCString::Atoi(*Vehicle) : INDEX_NONE;
 		const int64 Difficulty = StaticEnum<EBotDifficulty>()->GetValueByNameString(Level);
 		if (Difficulty != INDEX_NONE)
 		{
-			SpawnBot(static_cast<EBotDifficulty>(Difficulty), Team);
+			SpawnBot(static_cast<EBotDifficulty>(Difficulty), Team, VehicleIndex);
 		}
 	}
 }
@@ -348,7 +351,12 @@ bool AArtilleryGameMode::AddBot(EBotDifficulty Difficulty)
 	return SpawnBot(Difficulty, GetSmallerTeam());
 }
 
-bool AArtilleryGameMode::SpawnBot(EBotDifficulty Difficulty, ETeam Team)
+bool AArtilleryGameMode::AddBotInVehicle(EBotDifficulty Difficulty, int32 VehicleIndex)
+{
+	return SpawnBot(Difficulty, GetSmallerTeam(), VehicleIndex);
+}
+
+bool AArtilleryGameMode::SpawnBot(EBotDifficulty Difficulty, ETeam Team, int32 VehicleIndex)
 {
 	if (GameState->PlayerArray.Num() >= MaxTanks)
 	{
@@ -362,7 +370,9 @@ bool AArtilleryGameMode::SpawnBot(EBotDifficulty Difficulty, ETeam Team)
 	Bot->SetSettings(GetBotSettings(Difficulty));
 	const FString Level = StaticEnum<EBotDifficulty>()->GetNameStringByValue(static_cast<int64>(Difficulty));
 	Bot->PlayerState->SetPlayerName(Level + TEXT(" Bot"));
-	Bot->GetPlayerState<AArtilleryPlayerState>()->Team = Team;
+	AArtilleryPlayerState* State = Bot->GetPlayerState<AArtilleryPlayerState>();
+	State->Team = Team;
+	State->VehicleIndex = VehicleIndex;
 	RestartPlayer(Bot);
 	return true;
 }

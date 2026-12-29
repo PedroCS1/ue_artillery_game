@@ -143,6 +143,9 @@ namespace
 						if (Other->IsABot())
 						{
 							Bots.Add(Other->GetPlayerName());
+							const int32 VehicleIndex = Other->GetPlayerName() == TEXT("Hard Bot") ? 1 : 2;
+							Test.TestTrue(Other->GetPlayerName() + TEXT(" has the chosen vehicle"),
+								Other->GetPawn() && Other->GetPawn()->GetClass() == GetDefault<URoomSettings>()->Vehicles[VehicleIndex].Vehicle.LoadSynchronous());
 						}
 					}
 					Bots.Sort();
@@ -194,10 +197,13 @@ namespace
 			GameMode.CycleBotDifficulty(0);
 			GameMode.CycleBotDifficulty(1);
 			GameMode.CycleBotDifficulty(1);
+			GameMode.CycleBotVehicle(0);
+			GameMode.CycleBotVehicle(1);
+			GameMode.CycleBotVehicle(1);
 			GameMode.SelectMap(99);
 			Test.TestEqual(TEXT("An unknown map is ignored"), Lobby->MapIndex, 0);
 			GameMode.SelectMap(1);
-			Test.TestTrue(TEXT("The address has the map and bots"), GameMode.GetMatchURL().EndsWith(TEXT("Lvl_ArtilleryTest?Mode=Score?Rounds=10?RedBots=Hard,Easy?BlueBots=")));
+			Test.TestTrue(TEXT("The address has the map and bots"), GameMode.GetMatchURL().EndsWith(TEXT("Lvl_ArtilleryTest?Mode=Score?Rounds=10?RedBots=Hard-1,Easy-2?BlueBots=")));
 			GameMode.SelectMode(EMatchMode::Deathmatch);
 			GameMode.CycleRounds();
 			Test.TestTrue(TEXT("The address has the chosen mode"), GameMode.GetMatchURL().Contains(TEXT("?Mode=Deathmatch?Rounds=15?")));

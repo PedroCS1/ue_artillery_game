@@ -18,6 +18,10 @@ struct FLobbyBot
 
 	UPROPERTY()
 	EBotDifficulty Difficulty = EBotDifficulty::Medium;
+
+	/** Index into the vehicles in the room settings. */
+	UPROPERTY()
+	int32 VehicleIndex = 0;
 };
 
 /** What everyone in a room can see. Only the lobby game mode changes it. */
