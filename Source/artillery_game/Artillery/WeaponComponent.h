@@ -5,6 +5,7 @@
 #include "WeaponComponent.generated.h"
 
 class AProjectileBase;
+class USoundBase;
 
 UENUM()
 enum class EWeaponState : uint8
@@ -63,6 +64,9 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 protected:
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio")
+	TObjectPtr<USoundBase> ShotSound;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
 	TSubclassOf<AProjectileBase> ProjectileClass;
 
@@ -84,6 +88,9 @@ private:
 
 	UFUNCTION(Server, Reliable)
 	void ServerFire(float FiredPower);
+
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPlayShotSound(FVector_NetQuantize Location);
 
 	void SpawnProjectile();
 

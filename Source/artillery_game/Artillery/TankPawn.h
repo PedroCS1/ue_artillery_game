@@ -5,8 +5,10 @@
 #include "VehicleStats.h"
 #include "TankPawn.generated.h"
 
+class UAudioComponent;
 class UHealthComponent;
 class UInputAction;
+class USoundBase;
 class UStaticMeshComponent;
 class UWeaponComponent;
 struct FInputActionValue;
@@ -119,6 +121,12 @@ public:
 protected:
 	virtual void BeginPlay() override;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio")
+	TObjectPtr<USoundBase> TurnStartSound;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio")
+	TObjectPtr<UAudioComponent> MovementAudio;
+
 	/** Tilts with the ground. Holds every visible part. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tank")
 	TObjectPtr<USceneComponent> Hull;
@@ -190,6 +198,9 @@ private:
 
 	void SendAimToServer();
 	void UpdateHullTilt(float DeltaSeconds);
+	void UpdateMovementAudio();
+
+	bool bMovementSoundActive = false;
 
 	/** The owner predicts this locally, so it is replicated to everyone else. */
 	UPROPERTY(Replicated)

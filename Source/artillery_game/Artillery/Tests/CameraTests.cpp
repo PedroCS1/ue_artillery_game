@@ -22,6 +22,8 @@ namespace
 	constexpr double StepLimit = 60.0;
 	/** Long enough for the camera to arrive, wherever it came from. */
 	constexpr double SettleTime = 2.0;
+	/** How long the camera waits before returning to the action. */
+	constexpr double ReturnDelay = 2.0;
 	/** How far off-centre the camera may be once it has had time to catch up, in cm. */
 	constexpr double CameraTolerance = 100.0;
 
@@ -115,6 +117,13 @@ namespace
 				break;
 
 			case EStep::FocusReleased:
+				if (Elapsed < ReturnDelay - 0.1)
+				{
+					Test.TestTrue(TEXT("The camera stays on the player's tank during the return delay"),
+						FromTank < CameraTolerance);
+					break;
+				}
+
 				if (const AActor* Subject = Shell ? static_cast<const AActor*>(Shell) : bActing && !bMine && Turn.Player ? Turn.Player->GetPawn() : nullptr)
 				{
 					// Finishes only once the camera is back on what the turn is about.
@@ -174,7 +183,14 @@ namespace
 				break;
 
 			case EStep::DragReleased:
-				if (Elapsed > SettleTime)
+				if (Elapsed < ReturnDelay - 0.1)
+				{
+					FVector2D OnScreen;
+					Controller->ProjectWorldLocationToScreen(Grabbed, OnScreen);
+					Test.TestTrue(TEXT("The camera stays at the dragged position during the return delay"),
+						(OnScreen - TankOnScreen).Equals(DragDistance, 2.0));
+				}
+				else if (Elapsed > ReturnDelay + SettleTime)
 				{
 					Test.TestTrue(TEXT("The camera goes back after a drag"), FromTank < 10.0);
 					return true;

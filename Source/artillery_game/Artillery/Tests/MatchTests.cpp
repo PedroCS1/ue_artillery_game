@@ -261,7 +261,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMatchDeathmatchTest, "Artillery.Match.Deathmat
 
 bool FMatchDeathmatchTest::RunTest(const FString& Parameters)
 {
-	AutomationOpenMap(TEXT("/Game/Artillery/Maps/Lvl_ArtilleryTest"), true);
+	AutomationOpenMap(TEXT("/Game/Artillery/Maps/Lvl_Mesa"), true);
 	ADD_LATENT_AUTOMATION_COMMAND(FPlayDeathmatch(*this, false));
 	return true;
 }
@@ -271,7 +271,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMatchDrawTest, "Artillery.Match.Draw",
 
 bool FMatchDrawTest::RunTest(const FString& Parameters)
 {
-	AutomationOpenMap(TEXT("/Game/Artillery/Maps/Lvl_ArtilleryTest"), true);
+	AutomationOpenMap(TEXT("/Game/Artillery/Maps/Lvl_Mesa"), true);
 	ADD_LATENT_AUTOMATION_COMMAND(FPlayDeathmatch(*this, true));
 	return true;
 }

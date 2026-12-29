@@ -13,6 +13,7 @@
 #include "TankPawn.h"
 #include "Tests/AutomationCommon.h"
 #include "WeaponComponent.h"
+#include "WindComponent.h"
 
 namespace
 {
@@ -39,7 +40,9 @@ namespace
 			{
 				return false;
 			}
-			const FTurnInfo& Turn = World->GetGameState<AArtilleryGameState>()->GetTurn();
+			const AArtilleryGameState* State = World->GetGameState<AArtilleryGameState>();
+			const FTurnInfo& Turn = State->GetTurn();
+			const FVector Wind = State->GetWind()->GetWind();
 			const bool bMine = Turn.Player == Controller->PlayerState;
 			const bool bActing = Turn.Phase == ETurnPhase::Acting;
 			UWeaponComponent* Weapon = Tank->GetWeapon();
@@ -75,11 +78,17 @@ namespace
 			case EStep::WaitForPlayer:
 				if (bMine && bActing)
 				{
+					TurnWind = Wind;
 					Next(EStep::RunOutOfTime, Now);
 				}
 				break;
 
 			case EStep::RunOutOfTime:
+				if (bMine && Wind != TurnWind)
+				{
+					Test.AddError(TEXT("Wind changed during the player's turn"));
+					return true;
+				}
 				// Still charging when the time runs out.
 				if (Elapsed > GameMode->GetTurnDuration() - 1.0)
 				{
@@ -129,12 +138,14 @@ namespace
 					CheckDelay(Elapsed, *GameMode);
 					Test.TestTrue(TEXT("The player is next"), bMine);
 					CheckCamera(TEXT("the place where the bot's shell landed"), CameraX, ShellX);
+					TurnWind = Wind;
 					Weapon->StartCharge(0.5f);
 					Next(EStep::PlayerCharges, Now);
 				}
 				break;
 
 			case EStep::PlayerCharges:
+				Test.TestEqual(TEXT("Wind stays constant while charging"), Wind, TurnWind);
 				if (Shell)
 				{
 					Test.TestTrue(TEXT("Shooting ended the turn"), Turn.Phase == ETurnPhase::ShotFlying);
@@ -147,6 +158,7 @@ namespace
 				break;
 
 			case EStep::PlayerShellFlies:
+				Test.TestEqual(TEXT("Wind stays constant during flight"), Wind, TurnWind);
 				if (!Shell)
 				{
 					Test.TestFalse(TEXT("The shell destroyed itself without a hit"), Missed.IsValid());
@@ -192,6 +204,7 @@ namespace
 		EStep Step = EStep::WaitForPlayer;
 		double StepTime = -1.0;
 		FVector StartLocation = FVector::ZeroVector;
+		FVector TurnWind = FVector::ZeroVector;
 		float StartAim = 0.0f;
 		double ShellX = 0.0;
 		TWeakObjectPtr<AProjectileBase> Missed;

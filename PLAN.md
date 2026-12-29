@@ -91,7 +91,7 @@ These are assumptions and can be changed.
 - **After a match:** the result stays on screen for 10 seconds, then everyone returns to the menu.
 - **Respawning (Score mode):** a player returns at a safe spawn point when their next turn begins.
 - **Deathmatch:** the last team alive wins. If both teams die on the same shot, it is a draw.
-- **Wind:** changes direction and strength every 15 to 30 seconds and pushes shells constantly. A shell keeps the wind it was fired in. Wind blows left, right, up and down. Blowing towards or away from the camera is built but off, for future camera rotation tests.
+- **Wind** starts with a random direction and strength on the first turn. Each later turn has a 30% chance by default to change both. A shell keeps the wind it was fired in. Wind blows left, right, up and down. Blowing towards or away from the camera is built but off, for future camera rotation tests.
 - **First version:** one weapon and one map.
 - **Bot miss chance:** Easy 50%, Medium 20%, Hard 0%, rolled once per shot. A miss lands visibly short or long of the target.
 - **Bot arcs:** bots always use the highest angle that works, for hits and deliberate misses, because high shots look better.
@@ -147,9 +147,7 @@ Comes before terrain, so there are opponents to test against. Only the basic tea
 - [x] Craters are traps: a tank can drive out of a single crater, but steep holes from repeated hits can hold it. Every shot digs the same crater, and nothing helps players build a way out
 - [x] Crater replication, including players who join late
 - [x] Bots check their shots against the changed terrain
-- [x] Test map with islands, pipes and a ramp (`Lvl_TerrainTest`)
 - [x] Playable map with one player, one bot and terrain (`Lvl_PlayerVsBot`). Its bots are set in `BP_ArtilleryGameMode_VsBot`
-- [x] Observatory map in simple shapes, to test its layout before the final art (`Lvl_Observatory`)
 
 **Done when:** after 100 craters, the host and client terrain match with no visible hitch.
 

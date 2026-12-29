@@ -17,10 +17,10 @@ class AArtilleryCameraManager : public APlayerCameraManager
 
 public:
 	/** Shows the player's own tank for as long as this is on. Wins over dragging. */
-	void SetFocusingPlayer(bool bFocus) { bFocusingPlayer = bFocus; }
+	void SetFocusingPlayer(bool bFocus);
 
 	/** While this is on, only Drag moves the view. */
-	void SetDragging(bool bDrag) { bDragging = bDrag; }
+	void SetDragging(bool bDrag);
 
 	/** Moves the view so that the point under the cursor stays under it. In viewport pixels. */
 	void Drag(const FVector2D& From, const FVector2D& To);
@@ -47,6 +47,10 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Side Camera", meta = (ClampMin = 0))
 	float FollowSpeed = 5.0f;
+
+	/** Seconds to wait after releasing manual camera control before following the action again. */
+	UPROPERTY(EditDefaultsOnly, Category = "Side Camera", meta = (ClampMin = 0, Units = "s"))
+	float ReturnDelay = 2.0f;
 
 	/** Used while following a shell. High, so that a fast fall does not leave the screen. */
 	UPROPERTY(EditDefaultsOnly, Category = "Side Camera", meta = (ClampMin = 0))
@@ -82,6 +86,10 @@ private:
 
 	bool bFocusingPlayer = false;
 	bool bDragging = false;
+
+	/** Game time at which automatic camera following can resume. */
+	double ResumeFollowTime = 0.0;
+
 	float TargetZoom = 1.0f;
 	float Zoom = 1.0f;
 };

@@ -5,7 +5,7 @@
 #include "WindComponent.generated.h"
 
 /**
- * The world's wind. The server picks a new direction and strength at random intervals.
+ * The server can pick a new direction and strength only at turn start.
  * World axes: +X is right on screen, +Z is up, and +Y is towards the camera.
  */
 UCLASS()
@@ -23,35 +23,35 @@ public:
 	/** Wind strength from 0 (calm) to 1 (strongest). */
 	float GetStrengthFraction() const { return Wind.Size() / MaxStrength; }
 
-	/** Server only: seconds until the wind changes by itself. */
-	float GetTimeUntilChange() const;
-
-	/** Server only. Removes the depth part if depth wind is off, and limits the strength. */
-	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Wind")
-	void SetWind(const FVector& NewWind);
+	/** Server only. Pick the initial wind or roll once to change it on later turns. */
+	void UpdateWindForTurn();
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
-	virtual void BeginPlay() override;
-
 	/** Strongest possible wind, in cm/s². */
 	UPROPERTY(EditDefaultsOnly, Category = "Wind", meta = (ClampMin = 1))
 	float MaxStrength = 400.0f;
 
-	/** Shortest and longest time between changes, in seconds. */
-	UPROPERTY(EditDefaultsOnly, Category = "Wind", meta = (ClampMin = 1))
-	FVector2D ChangeInterval = FVector2D(15.0, 30.0);
+	/** Percentage chance of new wind at each turn start after the first. */
+	UPROPERTY(EditDefaultsOnly, Category = "Wind", meta = (ClampMin = 0, ClampMax = 100))
+	int32 ChangeChancePercent = 30;
 
 	/** Lets the wind also blow towards and away from the camera. Shells then leave the side-view plane. */
 	UPROPERTY(EditDefaultsOnly, Category = "Wind")
 	bool bAllowDepthWind = false;
 
 private:
-	void ChangeWind();
+	void SetWind(const FVector& NewWind);
 
-	UPROPERTY(Replicated)
+	UFUNCTION()
+	void OnRep_Wind();
+
+	UPROPERTY(EditDefaultsOnly, Category = "Wind")
+	TObjectPtr<class USoundBase> WindChangeSound;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Wind)
 	FVector Wind = FVector::ZeroVector;
 
-	FTimerHandle ChangeTimer;
+	bool bHasInitialWind = false;
 };

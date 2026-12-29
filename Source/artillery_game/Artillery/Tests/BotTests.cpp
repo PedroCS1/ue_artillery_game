@@ -145,7 +145,7 @@ void FBotMissRateTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FStr
 bool FBotMissRateTest::RunTest(const FString& Parameters)
 {
 	const EBotDifficulty Difficulty = static_cast<EBotDifficulty>(StaticEnum<EBotDifficulty>()->GetValueByNameString(Parameters));
-	AutomationOpenMap(TEXT("/Game/Artillery/Maps/Lvl_ArtilleryTest"), true);
+	AutomationOpenMap(TEXT("/Game/Artillery/Maps/Lvl_Mesa"), true);
 	ADD_LATENT_AUTOMATION_COMMAND(FMeasureBotShots(*this, Difficulty));
 	return true;
 }

@@ -1,15 +1,19 @@
 #include "TankPawn.h"
 
 #include "ArtilleryGameMode.h"
+#include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "HealthComponent.h"
 #include "InputActionValue.h"
 #include "Net/UnrealNetwork.h"
+#include "Sound/SoundBase.h"
 #include "TankMovementComponent.h"
+#include "UObject/ConstructorHelpers.h"
 #include "WeaponComponent.h"
 
 namespace
@@ -36,6 +40,16 @@ ATankPawn::ATankPawn(const FObjectInitializer& ObjectInitializer)
 
 	Hull = CreateDefaultSubobject<USceneComponent>(TEXT("Hull"));
 	Hull->SetupAttachment(GetMesh());
+
+	static ConstructorHelpers::FObjectFinder<USoundBase> TurnCue(TEXT("/Game/Artillery/Audio/S_TurnStart.S_TurnStart"));
+	TurnStartSound = TurnCue.Object;
+
+	MovementAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("MovementAudio"));
+	MovementAudio->SetupAttachment(Hull);
+	MovementAudio->bAutoActivate = false;
+	MovementAudio->bStopWhenOwnerDestroyed = true;
+	static ConstructorHelpers::FObjectFinder<USoundBase> Tracks(TEXT("/Game/Artillery/Audio/S_TankMoving.S_TankMoving"));
+	MovementAudio->SetSound(Tracks.Object);
 
 	BodyMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BodyMesh"));
 	BodyMesh->SetupAttachment(Hull);
@@ -122,6 +136,14 @@ void ATankPawn::StartTurn()
 	++TurnState.TurnId;
 	TurnState.MovementLeft = MovementLeft;
 	TurnState.bActive = true;
+
+	if (TurnStartSound)
+	{
+		if (APlayerController* Player = Cast<APlayerController>(GetController()))
+		{
+			Player->ClientPlaySound(TurnStartSound);
+		}
+	}
 }
 
 void ATankPawn::EndTurn()
@@ -170,9 +192,34 @@ void ATankPawn::SpendMovement(float Distance)
 	}
 }
 
+void ATankPawn::UpdateMovementAudio()
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	constexpr float MinimumSpeed = 5.0f;
+	const bool bIsDriving = GetCharacterMovement()->IsMovingOnGround() && FMath::Abs(GetVelocity().X) > MinimumSpeed;
+	if (bIsDriving == bMovementSoundActive)
+	{
+		return;
+	}
+	bMovementSoundActive = bIsDriving;
+	if (bIsDriving)
+	{
+		MovementAudio->FadeIn(0.08f, 1.0f);
+	}
+	else
+	{
+		MovementAudio->FadeOut(0.12f, 0.0f);
+	}
+}
+
 void ATankPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	UpdateMovementAudio();
 
 	if (IsLocallyControlled())
 	{

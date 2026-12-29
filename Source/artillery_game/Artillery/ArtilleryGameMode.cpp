@@ -14,6 +14,7 @@
 #include "TankPawn.h"
 #include "TimerManager.h"
 #include "WeaponComponent.h"
+#include "WindComponent.h"
 
 namespace
 {
@@ -173,6 +174,7 @@ void AArtilleryGameMode::StartNextTurn()
 	ActiveTank = Tank;
 	Tank->OnDestroyed.AddDynamic(this, &AArtilleryGameMode::HandleActiveTankDestroyed);
 	Tank->GetWeapon()->OnShotFired.AddUObject(this, &AArtilleryGameMode::HandleShotFired);
+	GetGameState<AArtilleryGameState>()->GetWind()->UpdateWindForTurn();
 	Tank->StartTurn();
 
 	FTurnInfo Turn;

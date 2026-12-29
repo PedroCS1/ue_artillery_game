@@ -1,11 +1,32 @@
 #include "ArtilleryCameraManager.h"
 
 #include "ArtilleryGameState.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "ProjectileBase.h"
+
+void AArtilleryCameraManager::SetFocusingPlayer(bool bFocus)
+{
+	if (bFocusingPlayer && !bFocus)
+	{
+		ResumeFollowTime = GetWorld()->GetTimeSeconds() + ReturnDelay;
+	}
+
+	bFocusingPlayer = bFocus;
+}
+
+void AArtilleryCameraManager::SetDragging(bool bDrag)
+{
+	if (bDragging && !bDrag)
+	{
+		ResumeFollowTime = GetWorld()->GetTimeSeconds() + ReturnDelay;
+	}
+
+	bDragging = bDrag;
+}
 
 void AArtilleryCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime)
 {
@@ -34,7 +55,7 @@ void AArtilleryCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float DeltaT
 	{
 		FollowLocation = FMath::VInterpTo(FollowLocation, FocusedPawn->GetActorLocation(), DeltaTime, FollowSpeed);
 	}
-	else if (!bDragging)
+	else if (!bDragging && GetWorld()->GetTimeSeconds() >= ResumeFollowTime)
 	{
 		FollowLocation = FMath::VInterpTo(FollowLocation, TargetLocation, DeltaTime, bActing ? FollowSpeed : ShotFollowSpeed);
 	}

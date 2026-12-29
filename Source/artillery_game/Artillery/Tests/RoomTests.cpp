@@ -203,7 +203,7 @@ namespace
 			GameMode.SelectMap(99);
 			Test.TestEqual(TEXT("An unknown map is ignored"), Lobby->MapIndex, 0);
 			GameMode.SelectMap(1);
-			Test.TestTrue(TEXT("The address has the map and bots"), GameMode.GetMatchURL().EndsWith(TEXT("Lvl_ArtilleryTest?Mode=Score?Rounds=10?RedBots=Hard-1,Easy-2?BlueBots=")));
+			Test.TestTrue(TEXT("The address has the map and bots"), GameMode.GetMatchURL().EndsWith(TEXT("Lvl_Mesa?Mode=Score?Rounds=10?RedBots=Hard-1,Easy-2?BlueBots=")));
 			GameMode.SelectMode(EMatchMode::Deathmatch);
 			GameMode.CycleRounds();
 			Test.TestTrue(TEXT("The address has the chosen mode"), GameMode.GetMatchURL().Contains(TEXT("?Mode=Deathmatch?Rounds=15?")));
