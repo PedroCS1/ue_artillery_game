@@ -50,7 +50,7 @@ Dedicated servers would probably need a source build of the engine, because the 
 | `DestructibleTerrain` | One piece of terrain made from any mesh: chunks, collision and crater list |
 | `TerrainMesh` | Makes a mesh solid, splits it and cuts craters out of it |
 | `WindComponent` | Lives on the game state: picks, limits and replicates the wind |
-| `ArtilleryCameraManager` | Follows the active tank, then the projectile, then the impact |
+| `ArtilleryCameraManager` | Follows the active tank, then the projectile, then the impact. Each player can also focus their own tank, drag and zoom |
 | `RoomSubsystem` | Creating, finding, joining and leaving rooms, on the internet or the local network |
 | `FEosRooms` | Anonymous login and internet rooms through EOS |
 | `LobbyGameMode` | Host only: teams, bots, map choice and starting the match |
@@ -65,6 +65,7 @@ Dedicated servers would probably need a source build of the engine, because the 
 
 - The server ignores move, aim and fire requests from anyone but the active player.
 - Holding Space fills the bar and releasing it fires. At 100% the shot fires automatically at maximum power.
+- Outside the player's own turn, holding Space shows their own tank instead. Holding the left mouse button drags the view. Releasing either goes back to the default view. The mouse wheel zooms, and the zoom stays.
 - Resolving waits for explosions and falling tanks to finish before checking for a win.
 - If the turn timer runs out, the player disconnects or their tank falls off the map, the turn is skipped. A charge in progress is cancelled.
 - After a shot, the next turn starts 1 second after the shell hits something or is removed. A shell that hits nothing destroys itself after 20 seconds (`MaxFlightTime` on `BP_Shell`) or on leaving the map. The turn length and the delay are set on the game mode Blueprints (`TurnDuration`, `NextTurnDelay`).
@@ -121,6 +122,7 @@ Comes before terrain, so there are opponents to test against. Only the basic tea
 - [x] Fill the match with bots of chosen levels, from match options and a console command
 - [x] Shells pass through each other, since many can be in the air until turns exist
 - [x] Camera shows the tank whose turn it is, then its shell, and stays on the impact until the next turn
+- [x] Camera controls: focus on the player's own tank, drag and zoom (`Artillery.Camera.Controls`, which needs `-RenderOffscreen` to test dragging)
 - [x] Automated test that measures each level's real miss rate (`Artillery.Bots.MissRate`)
 
 **Done when:** with a clear shot in range, a Hard bot hits a still tank every time in any wind, Easy and Medium miss at about their set rates, and a second client sees the same bots and shots.
