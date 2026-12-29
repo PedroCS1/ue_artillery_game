@@ -137,6 +137,7 @@ Comes before terrain, so there are opponents to test against. Only the basic tea
 - [x] Bots check their shots against the changed terrain
 - [x] Test map with islands, pipes and a ramp (`Lvl_TerrainTest`)
 - [x] Playable map with one player, one bot and terrain (`Lvl_PlayerVsBot`). Its bots are set in `BP_ArtilleryGameMode_VsBot`
+- [x] Observatory map in simple shapes, to test its layout before the final art (`Lvl_Observatory`)
 
 **Done when:** after 100 craters, the host and client terrain match with no visible hitch.
 

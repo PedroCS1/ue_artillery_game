@@ -193,11 +193,15 @@ namespace
 		bool bBombed = false;
 	};
 
-	/** At each spawn point, digs craters under the tank and drives it out, once in each direction. */
+	/**
+	 * At each spawn point, digs craters under the tank and drives it out, once in each direction.
+	 * The second direction digs at the same place again. Give a direction to drive only that way, always out of fresh ground.
+	 */
 	class FDriveOutOfCraters : public IAutomationLatentCommand
 	{
 	public:
-		FDriveOutOfCraters(FAutomationTestBase& InTest, int32 InCraters, bool bInMustEscape) : Test(InTest), Craters(InCraters), bMustEscape(bInMustEscape) {}
+		FDriveOutOfCraters(FAutomationTestBase& InTest, int32 InCraters, bool bInMustEscape, float InOnlyDirection = 0.0f)
+			: Test(InTest), OnlyDirection(InOnlyDirection), Craters(InCraters), bMustEscape(bInMustEscape) {}
 
 		virtual bool Update() override
 		{
@@ -216,11 +220,12 @@ namespace
 			}
 			const double Now = World->GetTimeSeconds();
 			const double Elapsed = Now - StepTime;
-			const float Direction = Attempt % 2 == 0 ? 1.0f : -1.0f;
+			const int32 TriesPerPlace = OnlyDirection == 0.0f ? 2 : 1;
+			const float Direction = OnlyDirection != 0.0f ? OnlyDirection : Attempt % 2 == 0 ? 1.0f : -1.0f;
 			switch (Step)
 			{
 			case EStep::Place:
-				Tank->SetActorLocation(Places[Attempt / 2], false, nullptr, ETeleportType::TeleportPhysics);
+				Tank->SetActorLocation(Places[Attempt / TriesPerPlace], false, nullptr, ETeleportType::TeleportPhysics);
 				Tank->StartTurn();
 				Dug = 0;
 				Next(EStep::Dig, Now);
@@ -261,7 +266,7 @@ namespace
 					Test.AddInfo(FString::Printf(TEXT("%d deep: stuck at x=%.0f going %s after %.0f cm"), Craters, StartX, Direction > 0.0f ? TEXT("right") : TEXT("left"), Driven));
 				}
 				Next(EStep::Place, Now);
-				if (++Attempt == Places.Num() * 2)
+				if (++Attempt == Places.Num() * TriesPerPlace)
 				{
 					Test.AddInfo(FString::Printf(TEXT("%d deep: %d of %d escapes, %d covered"), Craters, Escapes, Attempt, Covered));
 					Test.TestEqual(TEXT("Tanks with ground above them"), Covered, 0);
@@ -295,6 +300,7 @@ namespace
 
 		FAutomationTestBase& Test;
 		TArray<FVector> Places;
+		float OnlyDirection = 0.0f;
 		EStep Step = EStep::Place;
 		double StepTime = 0.0;
 		double StartX = 0.0;
@@ -360,6 +366,24 @@ bool FTerrainDriveOutTest::RunTest(const FString& Parameters)
 		AutomationOpenMap(TEXT("/Game/Artillery/Maps/Lvl_TerrainTest"), true);
 		ADD_LATENT_AUTOMATION_COMMAND(FDriveOutOfCraters(*this, Craters, Craters == 1));
 	}
+	return true;
+}
+
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FTerrainObservatoryTest, "Artillery.Terrain.Observatory", TerrainTestFlags)
+
+void FTerrainObservatoryTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
+{
+	for (const TCHAR* Direction : { TEXT("Left"), TEXT("Right") })
+	{
+		OutBeautifiedNames.Add(Direction);
+		OutTestCommands.Add(Direction);
+	}
+}
+
+bool FTerrainObservatoryTest::RunTest(const FString& Parameters)
+{
+	AutomationOpenMap(TEXT("/Game/Artillery/Maps/Lvl_Observatory"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FDriveOutOfCraters(*this, 1, true, Parameters == TEXT("Left") ? -1.0f : 1.0f));
 	return true;
 }
 
