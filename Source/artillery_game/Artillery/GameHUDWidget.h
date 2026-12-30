@@ -8,6 +8,7 @@ class AArtilleryGameState;
 class ATankPawn;
 class UBorder;
 class UCanvasPanel;
+class UDamageTextWidget;
 class UProgressBar;
 class UTextBlock;
 class UOverlay;
@@ -84,9 +85,16 @@ class UGameHUDWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
+public:
+	/** Shows the damage a tank took, at a place in the world. */
+	void ShowDamage(const FVector& WorldLocation, float Damage);
+
 protected:
 	virtual void NativeOnInitialized() override;
 	virtual void NativeTick(const FGeometry& Geometry, float DeltaTime) override;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD")
+	TSubclassOf<UDamageTextWidget> DamageTextClass;
 
 	UPROPERTY(EditDefaultsOnly, Category = "HUD")
 	FLinearColor WarningColor = FLinearColor(1.0f, 0.1f, 0.05f);

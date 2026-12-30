@@ -20,6 +20,14 @@ void AArtilleryHUD::BeginPlay()
 	}
 }
 
+void AArtilleryHUD::ShowDamage(const FVector& WorldLocation, float Damage)
+{
+	if (Screen)
+	{
+		Screen->ShowDamage(WorldLocation, Damage);
+	}
+}
+
 void AArtilleryHUD::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (Screen)

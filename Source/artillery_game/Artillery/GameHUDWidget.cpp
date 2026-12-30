@@ -10,6 +10,7 @@
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
+#include "DamageTextWidget.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HealthComponent.h"
@@ -104,6 +105,21 @@ void UGameHUDWidget::NativeOnInitialized()
 	BasePowerColor = PowerBar->GetFillColorAndOpacity();
 	Show(ResultPanel, false);
 	Show(TurnPanel, false);
+}
+
+void UGameHUDWidget::ShowDamage(const FVector& WorldLocation, float Damage)
+{
+	if (!DamageTextClass)
+	{
+		return;
+	}
+	auto* Text = CreateWidget<UDamageTextWidget>(GetOwningPlayer(), DamageTextClass);
+	UCanvasPanelSlot* Cell = TankLayer->AddChildToCanvas(Text);
+	Cell->SetAutoSize(true);
+	Cell->SetAlignment(FVector2D(0.5, 1.0));
+	Cell->SetZOrder(1);
+	Show(Text, true);
+	Text->Play(WorldLocation, Damage);
 }
 
 void UGameHUDWidget::UpdateTanks(const AArtilleryGameState& State)
