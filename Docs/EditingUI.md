@@ -1,0 +1,23 @@
+# Editing Heavy Targets 2 UI
+
+Open **Content → Artillery → UI** in Unreal, open a Widget Blueprint and switch to **Designer**. Compile and save after changes. Run Play to check live data and input.
+
+| Widget | What to edit |
+| --- | --- |
+| WBP_MainMenu | Logo, menu panel, buttons, room code entry and credits. Select **Pages** and change **Active Widget Index** to preview Title (0), Play (1) or Credits (2). |
+| WBP_MenuButton | Shared button states. Select **States** to switch between normal (0) and selected (1). Edit each Button's Style and the nested Text Block. On a button instance, edit Caption, Label Scale and Highlighted. |
+| WBP_Lobby | Team columns, room information, choice grids, ready/start controls and spacing. |
+| WBP_LobbySlot | Player name, details, readiness and bot controls. C++ toggles bot controls based on slot contents and host permissions. |
+| WBP_GameHUD | Score panels, wind, round, turn, player bars and result. Temporarily set ResultPanel visible to preview the end screen. |
+| WBP_TankStatus | One marker per tank. Edit the nameplate, team swatch, health bar and aim dial here. |
+| WBP_AimDial | Dial, pointer and angle. Edit Range Color and Range Thickness in Class Defaults. The sector follows the projected barrel limits in play. |
+
+**F_StardosStencil** is the selectable composite font, with Regular and Bold typefaces. **FF_StardosStencil_Regular** and **FF_StardosStencil_Bold** hold the original typefaces. **T_HeavyTargets2** is the transparent logo.
+
+## Connections to gameplay
+
+- Keep names and types for widgets bound with `BindWidget`. Unreal checks those during Blueprint compilation. Other decorative widgets can be rearranged or added.
+- Keep the three menu pages in order. Each button state is a direct Button child of States. The caption comes from each instance. C++ supplies live values such as scores, names and selected options.
+- Each team has four WBP_LobbySlot children under RedPlaces or BluePlaces. The choice grids read their buttons in hierarchy order. Maps and vehicles follow Room Settings. Extra choices reuse the first button class.
+- MarkerPreview is the first in-game tank marker. Keep it directly inside the full-screen TankLayer with top-left anchors and centered alignment. Its screen position follows the tank. Edit the contents of WBP_TankStatus to change offsets.
+- The native controllers create the menu and lobby. AArtilleryHUD owns the in-game screen. No level Blueprint changes are required.

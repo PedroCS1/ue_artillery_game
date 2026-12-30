@@ -6,7 +6,7 @@
 
 class ALobbyGameMode;
 class ALobbyGameState;
-class UHorizontalBox;
+class UUniformGridPanel;
 class ULobbySlotWidget;
 class UMenuButton;
 class UTextBlock;
@@ -34,7 +34,7 @@ struct FLobbyTeamColumn
 };
 
 /** The room: red team on the left, blue on the right, and the map, mode and vehicle lists between them. */
-UCLASS()
+UCLASS(Abstract)
 class ULobbyWidget : public UUserWidget
 {
 	GENERATED_BODY()
@@ -46,10 +46,44 @@ protected:
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 private:
-	void BuildTeam(UHorizontalBox& Row, FLobbyTeamColumn& Column, ETeam Team);
+	void BindTeam(FLobbyTeamColumn& Column, ETeam Team, UVerticalBox* Places);
+	TArray<TObjectPtr<UMenuButton>> BindChoices(UUniformGridPanel* Grid, const TArray<FText>& Names, void (ULobbyWidget::*OnChosen)(int32));
 
-	/** A heading with one button for each name, two in a row. */
-	TArray<TObjectPtr<UMenuButton>> BuildList(UVerticalBox& Parent, const FText& Heading, const TArray<FText>& Names, void (ULobbyWidget::*OnChosen)(int32));
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UVerticalBox> RedPlaces;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UVerticalBox> BluePlaces;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UUniformGridPanel> MapGrid;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UUniformGridPanel> ModeGrid;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UUniformGridPanel> VehicleGrid;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> RedCount;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> BlueCount;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UMenuButton> JoinRed;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UMenuButton> JoinBlue;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UMenuButton> AddRedBot;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UMenuButton> AddBlueBot;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UMenuButton> LeaveButton;
 
 	void RefreshTeam(const FLobbyTeamColumn& Column, const ALobbyGameState& Lobby, ETeam Team);
 
@@ -77,28 +111,28 @@ private:
 	TArray<TObjectPtr<UMenuButton>> ModeButtons;
 
 	/** Only visible for modes that are played in rounds. */
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UMenuButton> RoundsButton;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UMenuButton>> VehicleButtons;
 
 	/** The stats of the vehicle the player has chosen. */
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> VehicleStatsText;
 
 	/** In the order of the room settings. Read once, because the screen is updated every frame. */
 	TArray<FText> VehicleStats;
 
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> CodeText;
 
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> StatusText;
 
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UMenuButton> ReadyButton;
 
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UMenuButton> StartButton;
 };

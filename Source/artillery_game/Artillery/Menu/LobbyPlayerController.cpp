@@ -7,10 +7,12 @@
 #include "LobbyWidget.h"
 #include "RoomSettings.h"
 #include "RoomSubsystem.h"
+#include "UObject/ConstructorHelpers.h"
 
 ALobbyPlayerController::ALobbyPlayerController()
 {
-	ScreenClass = ULobbyWidget::StaticClass();
+	static ConstructorHelpers::FClassFinder<ULobbyWidget> Lobby(TEXT("/Game/Artillery/UI/WBP_Lobby"));
+	ScreenClass = Lobby.Class;
 }
 
 void ALobbyPlayerController::BeginPlay()

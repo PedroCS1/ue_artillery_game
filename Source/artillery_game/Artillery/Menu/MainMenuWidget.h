@@ -7,11 +7,10 @@
 class UEditableTextBox;
 class UMenuButton;
 class UTextBlock;
-class UVerticalBox;
 class UWidgetSwitcher;
 
 /** The title screen, the screen to create or join a room, and the credits. */
-UCLASS()
+UCLASS(Abstract)
 class UMainMenuWidget : public UUserWidget
 {
 	GENERATED_BODY()
@@ -27,32 +26,44 @@ protected:
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 private:
-	void BuildTitlePage();
-	void BuildPlayPage();
-	void BuildCreditsPage();
-
-	/** Adds an empty page with a heading. */
-	UVerticalBox* AddPage(const FText& Heading);
-	UMenuButton* AddButton(UVerticalBox& Page, const FText& Text);
-
 	void JoinRoom();
 
 	UFUNCTION()
 	void HandleCodeCommitted(const FText& Text, ETextCommit::Type CommitMethod);
 
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UWidgetSwitcher> Pages;
 
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UEditableTextBox> CodeBox;
 
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> MessageText;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UMenuButton> PlayButton;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UMenuButton> CreditsButton;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UMenuButton> ExitButton;
+
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UMenuButton> CreateButton;
 
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UMenuButton> JoinButton;
 
-	/** Shown under every page, because a room can also close while the player is in it. */
-	UPROPERTY()
-	TObjectPtr<UTextBlock> MessageText;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UMenuButton> PlayBackButton;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UMenuButton> CreditsBackButton;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UMenuButton> LinkedInButton;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UMenuButton> ItchButton;
 };

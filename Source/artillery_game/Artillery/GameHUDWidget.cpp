@@ -1,0 +1,226 @@
+#include "GameHUDWidget.h"
+
+#include "ArtilleryGameState.h"
+#include "ArtilleryPlayerController.h"
+#include "ArtilleryPlayerState.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
+#include "Components/Border.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/ProgressBar.h"
+#include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "HealthComponent.h"
+#include "Rendering/DrawElements.h"
+#include "TankPawn.h"
+#include "WeaponComponent.h"
+#include "WindComponent.h"
+
+namespace
+{
+	void Show(UWidget* Widget, bool bVisible)
+	{
+		Widget->SetVisibility(bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+
+	void SetNumber(UTextBlock* Block, int32 Value)
+	{
+		Block->SetText(FText::AsNumber(Value));
+	}
+}
+
+void UAimDialWidget::UpdateAim(const ATankPawn& Tank)
+{
+	const auto Direction = [this, &Tank](float Angle)
+	{
+		const FTransform Launch = Tank.GetLaunchTransformAt(Angle);
+		const FVector Start = Launch.GetLocation();
+		const FVector End = Start + Launch.GetRotation().GetForwardVector() * 100.0;
+		FVector2D A, B;
+		if (GetOwningPlayer()->ProjectWorldLocationToScreen(Start, A) && GetOwningPlayer()->ProjectWorldLocationToScreen(End, B))
+		{
+			return (B - A).GetSafeNormal();
+		}
+		return FVector2D::ZeroVector;
+	};
+
+	constexpr int32 Steps = 24;
+	Range.Reset(Steps + 1);
+	for (int32 Index = 0; Index <= Steps; ++Index)
+	{
+		Range.Add(Direction(FMath::Lerp(Tank.GetMinAimAngle(), Tank.GetMaxAimAngle(), float(Index) / Steps)));
+	}
+	const FVector2D Aim = Direction(Tank.GetDisplayedAimAngle());
+	NeedlePivot->SetRenderTransformAngle(FMath::RadiansToDegrees(FMath::Atan2(Aim.Y, Aim.X)));
+	SetNumber(AngleText, FMath::RoundToInt(Tank.GetLaunchTransformAt(Tank.GetDisplayedAimAngle()).Rotator().Pitch));
+}
+
+int32 UAimDialWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Cull,
+	FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const
+{
+	// Draw only the variable sector in code. Its bounds, color and thickness come from WBP_AimDial.
+	const FVector2D Center = Geometry.GetLocalSize() * 0.5;
+	const float Radius = FMath::Min(Center.X, Center.Y);
+	TArray<FVector2D> Points;
+	for (const FVector2D& Direction : Range)
+	{
+		Points.Add(Center + Direction * Radius * (1.0f - RangeThickness * 0.5f));
+	}
+	if (Points.Num() > 1)
+	{
+		FSlateDrawElement::MakeLines(Out, Layer, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None,
+			RangeColor * Style.GetColorAndOpacityTint(), true, Radius * RangeThickness);
+	}
+	return Super::NativePaint(Args, Geometry, Cull, Out, Layer + 1, Style, bEnabled);
+}
+
+void UTankMarkerWidget::UpdateTank(const ATankPawn& Tank, bool bShowAim)
+{
+	Show(AimDial, bShowAim);
+	if (bShowAim)
+	{
+		AimDial->UpdateAim(Tank);
+	}
+	TankHealth->SetPercent(Tank.GetHealth()->GetFraction());
+	TankHealth->SetFillColorAndOpacity(FMath::Lerp(LowHealthColor, FullHealthColor, Tank.GetHealth()->GetFraction()));
+	const AArtilleryPlayerState* Player = Tank.GetPlayerState<AArtilleryPlayerState>();
+	Show(NamePlate, Player != nullptr);
+	if (Player)
+	{
+		const FString Name = Player->GetPlayerName();
+		PlayerName->SetText(FText::FromString(Name.Len() > 16 ? Name.Left(14) + TEXT("..") : Name));
+		TeamSwatch->SetBrushColor(Player->Team == ETeam::Red ? RedColor : BlueColor);
+	}
+}
+
+void UGameHUDWidget::NativeOnInitialized()
+{
+	Super::NativeOnInitialized();
+	Markers.Add(MarkerPreview);
+	NormalTurnColor = LocalTurn->GetColorAndOpacity().GetSpecifiedColor();
+	NormalResultColor = ResultText->GetColorAndOpacity().GetSpecifiedColor();
+	BasePowerColor = PowerBar->GetFillColorAndOpacity();
+	Show(ResultPanel, false);
+	Show(TurnPanel, false);
+}
+
+void UGameHUDWidget::UpdateTanks(const AArtilleryGameState& State)
+{
+	const auto& Turn = State.GetTurn();
+	int32 Used = 0;
+	for (TActorIterator<ATankPawn> It(GetWorld()); It; ++It)
+	{
+		FVector2D Position;
+		// Remote tank meshes are smoothed independently from their actor transforms.
+		const FVector WorldPosition = It->GetMesh()->GetComponentLocation() + FVector(0, 0, 65);
+		if (!UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(GetOwningPlayer(), WorldPosition, Position, true))
+		{
+			continue;
+		}
+		if (!Markers.IsValidIndex(Used))
+		{
+			auto* Marker = CreateWidget<UTankMarkerWidget>(GetOwningPlayer(), MarkerPreview->GetClass());
+			UCanvasPanelSlot* Cell = TankLayer->AddChildToCanvas(Marker);
+			const UCanvasPanelSlot* Template = CastChecked<UCanvasPanelSlot>(MarkerPreview->Slot);
+			Cell->SetLayout(Template->GetLayout());
+			Cell->SetAutoSize(Template->GetAutoSize());
+			Markers.Add(Marker);
+		}
+		UTankMarkerWidget* Marker = Markers[Used++];
+		Show(Marker, true);
+		CastChecked<UCanvasPanelSlot>(Marker->Slot)->SetPosition(Position);
+		Marker->UpdateTank(**It, *It == GetOwningPlayerPawn() ||
+			(Turn.Phase == ETurnPhase::Acting && Turn.Player && It->GetPlayerState() == Turn.Player));
+	}
+	for (; Used < Markers.Num(); ++Used)
+	{
+		Show(Markers[Used], false);
+	}
+}
+
+void UGameHUDWidget::UpdateWind(const AArtilleryGameState& State)
+{
+	const FVector Wind = State.GetWind()->GetWind();
+	const float Strength = State.GetWind()->GetStrengthFraction();
+	const int32 Force = FMath::RoundToInt(Strength * 10.0f);
+	SetNumber(WindValue, Force);
+	const FVector2D Direction(Wind.X, -Wind.Z);
+	Show(WindPivot, Force > 0 && !Direction.IsNearlyZero());
+	WindPivot->SetRenderTransformAngle(FMath::RadiansToDegrees(FMath::Atan2(Direction.Y, Direction.X)) + 90.0);
+	WindArrow->SetRenderScale(FVector2D(FMath::Lerp(0.65f, 1.0f, Strength)));
+	WindArrow->SetColorAndOpacity(FMath::Lerp(BasePowerColor, FullPowerColor, Strength));
+	WindLabel->SetText(FText::FromString(FMath::IsNearlyZero(Wind.Y) ? TEXT("WIND") : Wind.Y > 0 ? TEXT("WIND NEAR") : TEXT("WIND FAR")));
+}
+
+void UGameHUDWidget::UpdateMatch(const AArtilleryGameState& State)
+{
+	const FMatchInfo& Match = State.GetMatch();
+	const bool bScore = Match.Mode == EMatchMode::Score;
+	SetNumber(BlueScore, bScore ? Match.BlueScore : State.CountPlayersLeft(ETeam::Blue));
+	SetNumber(RedScore, bScore ? Match.RedScore : State.CountPlayersLeft(ETeam::Red));
+	FString Label = TEXT("TANKS LEFT");
+	if (bScore)
+	{
+		Label = Match.Rounds > 0 ? FString::Printf(TEXT("ROUND %d / %d"), Match.Round, Match.Rounds) : FString::Printf(TEXT("ROUND %d"), Match.Round);
+	}
+	RoundLabel->SetText(FText::FromString(Label));
+
+	const FTurnInfo& Turn = State.GetTurn();
+	Show(ResultPanel, Match.bEnded);
+	Show(TurnPanel, !Match.bEnded && Turn.Player != nullptr);
+	if (Match.bEnded)
+	{
+		const bool bBlue = Match.Winner == ETeam::Blue;
+		const bool bDraw = Match.Winner == ETeam::None;
+		ResultText->SetText(FText::FromString(bDraw ? TEXT("DRAW") : bBlue ? TEXT("BLUE TEAM WINS") : TEXT("RED TEAM WINS")));
+		ResultText->SetColorAndOpacity(bDraw ? NormalResultColor : (bBlue ? BluePanel : RedPanel)->GetBrushColor());
+		if (const auto* Controller = GetOwningPlayer<AArtilleryPlayerController>())
+		{
+			ReturnText->SetText(FText::FromString(FString::Printf(TEXT("Back to the menu in %d"), FMath::CeilToInt(Controller->GetTimeUntilMenu()))));
+		}
+	}
+	else if (Turn.Player)
+	{
+		const bool bMine = Turn.Player == GetOwningPlayer()->PlayerState;
+		Show(LocalTurn, bMine);
+		Show(OtherTurn, !bMine);
+		UTextBlock* Active = bMine ? LocalTurn : OtherTurn;
+		FString Text = bMine ? FString(TEXT("YOUR TURN")) : Turn.Player->GetPlayerName().ToUpper() + TEXT("'S TURN");
+		const int32 SecondsLeft = FMath::CeilToInt(State.GetTurnTimeLeft());
+		const bool bActing = Turn.Phase == ETurnPhase::Acting;
+		if (bActing)
+		{
+			Text += FString::Printf(TEXT("  %d"), SecondsLeft);
+		}
+		Active->SetText(FText::FromString(Text));
+		Active->SetColorAndOpacity(bActing && SecondsLeft <= 5 ? WarningColor : NormalTurnColor);
+	}
+}
+
+void UGameHUDWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
+{
+	Super::NativeTick(Geometry, DeltaTime);
+	const auto* State = GetWorld()->GetGameState<AArtilleryGameState>();
+	if (!State)
+	{
+		return;
+	}
+	UpdateTanks(*State);
+	UpdateWind(*State);
+	UpdateMatch(*State);
+	const auto* Tank = Cast<ATankPawn>(GetOwningPlayerPawn());
+	Show(PlayerBars, Tank && !State->GetMatch().bEnded);
+	if (Tank)
+	{
+		const float Health = Tank->GetHealth()->GetFraction();
+		const float Power = Tank->GetWeapon()->GetPower();
+		SetNumber(HealthValue, FMath::CeilToInt(Tank->GetHealth()->GetHealth()));
+		HealthBar->SetPercent(Health);
+		HealthBar->SetFillColorAndOpacity(FMath::Lerp(WarningColor, FullHealthColor, Health));
+		MoveBar->SetPercent(Tank->GetMoveFraction());
+		PowerBar->SetPercent(Power);
+		PowerBar->SetFillColorAndOpacity(FMath::Lerp(BasePowerColor, FullPowerColor, Power));
+	}
+}

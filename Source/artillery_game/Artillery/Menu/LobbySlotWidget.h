@@ -11,7 +11,7 @@ class UTextBlock;
 struct FLobbyBot;
 
 /** One of a team's four places: a player, a bot or nobody. */
-UCLASS()
+UCLASS(Abstract)
 class ULobbySlotWidget : public UUserWidget
 {
 	GENERATED_BODY()
@@ -31,22 +31,22 @@ private:
 	ALobbyGameMode* GetHostGameMode() const;
 	void ShowBotButtons(bool bShow);
 
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> NameText;
 
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> DetailText;
 
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> StatusText;
 
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UMenuButton> VehicleButton;
 
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UMenuButton> DifficultyButton;
 
-	UPROPERTY()
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UMenuButton> RemoveButton;
 
 	int32 BotIndex = INDEX_NONE;

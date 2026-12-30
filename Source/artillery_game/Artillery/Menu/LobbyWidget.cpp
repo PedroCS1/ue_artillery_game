@@ -1,13 +1,9 @@
 #include "LobbyWidget.h"
 
 #include "ArtilleryPlayerState.h"
-#include "Blueprint/WidgetTree.h"
-#include "Components/Border.h"
-#include "Components/HorizontalBox.h"
-#include "Components/HorizontalBoxSlot.h"
+#include "Components/UniformGridPanel.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
-#include "Components/VerticalBoxSlot.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "LobbyGameMode.h"
@@ -23,15 +19,6 @@
 
 namespace
 {
-	void AddFill(UHorizontalBox& Row, UWidget& Widget, float Share, const FMargin& Padding)
-	{
-		UHorizontalBoxSlot* WidgetSlot = Row.AddChildToHorizontalBox(&Widget);
-		FSlateChildSize Size(ESlateSizeRule::Fill);
-		Size.Value = Share;
-		WidgetSlot->SetSize(Size);
-		WidgetSlot->SetPadding(Padding);
-	}
-
 	/** The stats as players see them: the standard tank has 100 of each. */
 	FText DescribeStats(const FRoomVehicle& Vehicle)
 	{
@@ -51,99 +38,50 @@ void ULobbyWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 
-	UBorder* Background = MenuStyle::MakePanel(*WidgetTree, MenuStyle::Background, FMargin(70.0f, 40.0f));
-	WidgetTree->RootWidget = Background;
-	UVerticalBox* Page = WidgetTree->ConstructWidget<UVerticalBox>();
-	Background->AddChild(Page);
+	RedColumn.CountText = RedCount;
+	RedColumn.JoinButton = JoinRed;
+	RedColumn.AddBotButton = AddRedBot;
+	BindTeam(RedColumn, ETeam::Red, RedPlaces);
+	BlueColumn.CountText = BlueCount;
+	BlueColumn.JoinButton = JoinBlue;
+	BlueColumn.AddBotButton = AddBlueBot;
+	BindTeam(BlueColumn, ETeam::Blue, BluePlaces);
 
-	CodeText = MenuStyle::MakeText(*WidgetTree, FText::GetEmpty(), 44, MenuStyle::Accent, true);
-	UVerticalBoxSlot* CodeSlot = Page->AddChildToVerticalBox(CodeText);
-	CodeSlot->SetHorizontalAlignment(HAlign_Center);
-	UVerticalBoxSlot* HintSlot = Page->AddChildToVerticalBox(MenuStyle::MakeText(*WidgetTree, LOCTEXT("CodeHint", "Friends can join with this code"), 17, MenuStyle::Muted));
-	HintSlot->SetHorizontalAlignment(HAlign_Center);
-	HintSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 30.0f));
-
-	UHorizontalBox* Middle = WidgetTree->ConstructWidget<UHorizontalBox>();
-	Page->AddChildToVerticalBox(Middle)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-
-	BuildTeam(*Middle, RedColumn, ETeam::Red);
-
-	UVerticalBox* Lists = WidgetTree->ConstructWidget<UVerticalBox>();
-	AddFill(*Middle, *Lists, 0.7f, FMargin(40.0f, 0.0f));
 	TArray<FText> MapNames;
 	for (const FRoomMap& Map : GetDefault<URoomSettings>()->Maps)
 	{
 		MapNames.Add(Map.Name);
 	}
-	MapButtons = BuildList(*Lists, LOCTEXT("Map", "MAP"), MapNames, &ULobbyWidget::ChooseMap);
-	ModeButtons = BuildList(*Lists, LOCTEXT("Mode", "MODE"), { LOCTEXT("Score", "Score"), LOCTEXT("Deathmatch", "Deathmatch") }, &ULobbyWidget::ChooseMode);
-	RoundsButton = UMenuButton::Make(*WidgetTree, FText::GetEmpty(), 20);
-	RoundsButton->OnPressedNative.AddUObject(this, &ULobbyWidget::ChangeRounds);
-	Lists->AddChildToVerticalBox(RoundsButton)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+	MapButtons = BindChoices(MapGrid, MapNames, &ThisClass::ChooseMap);
+	ModeButtons = BindChoices(ModeGrid, { LOCTEXT("Score", "Score"), LOCTEXT("Deathmatch", "Deathmatch") }, &ThisClass::ChooseMode);
 	TArray<FText> VehicleNames;
 	for (const FRoomVehicle& Vehicle : GetDefault<URoomSettings>()->Vehicles)
 	{
 		VehicleNames.Add(Vehicle.Name);
 		VehicleStats.Add(DescribeStats(Vehicle));
 	}
-	VehicleButtons = BuildList(*Lists, LOCTEXT("Vehicle", "YOUR VEHICLE"), VehicleNames, &ULobbyWidget::ChooseVehicle);
-	VehicleStatsText = MenuStyle::MakeText(*WidgetTree, FText::GetEmpty(), 17);
-	Lists->AddChildToVerticalBox(VehicleStatsText);
-
-	BuildTeam(*Middle, BlueColumn, ETeam::Blue);
-
-	UHorizontalBox* Bottom = WidgetTree->ConstructWidget<UHorizontalBox>();
-	Page->AddChildToVerticalBox(Bottom)->SetPadding(FMargin(0.0f, 24.0f, 0.0f, 0.0f));
-	UMenuButton* LeaveButton = UMenuButton::Make(*WidgetTree, LOCTEXT("Leave", "LEAVE"), 24);
+	VehicleButtons = BindChoices(VehicleGrid, VehicleNames, &ThisClass::ChooseVehicle);
+	RoundsButton->OnPressedNative.AddUObject(this, &ThisClass::ChangeRounds);
 	LeaveButton->OnPressedNative.AddUObject(GetGameInstance()->GetSubsystem<URoomSubsystem>(), &URoomSubsystem::LeaveRoom);
-	Bottom->AddChildToHorizontalBox(LeaveButton);
-
-	StatusText = MenuStyle::MakeText(*WidgetTree, FText::GetEmpty(), 20);
-	StatusText->SetJustification(ETextJustify::Center);
-	AddFill(*Bottom, *StatusText, 1.0f, FMargin(20.0f, 0.0f));
-	CastChecked<UHorizontalBoxSlot>(StatusText->Slot)->SetVerticalAlignment(VAlign_Center);
-
-	ReadyButton = UMenuButton::Make(*WidgetTree, FText::GetEmpty(), 24);
-	ReadyButton->OnPressedNative.AddUObject(this, &ULobbyWidget::ToggleReady);
-	Bottom->AddChildToHorizontalBox(ReadyButton);
-	StartButton = UMenuButton::Make(*WidgetTree, LOCTEXT("Start", "START"), 24);
-	StartButton->SetHighlighted(true);
-	StartButton->OnPressedNative.AddUObject(this, &ULobbyWidget::StartMatch);
+	ReadyButton->OnPressedNative.AddUObject(this, &ThisClass::ToggleReady);
+	StartButton->OnPressedNative.AddUObject(this, &ThisClass::StartMatch);
 	StartButton->SetVisibility(GetHostGameMode() ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-	Bottom->AddChildToHorizontalBox(StartButton)->SetPadding(FMargin(12.0f, 0.0f, 0.0f, 0.0f));
 }
 
-void ULobbyWidget::BuildTeam(UHorizontalBox& Row, FLobbyTeamColumn& Column, ETeam Team)
+void ULobbyWidget::BindTeam(FLobbyTeamColumn& Column, ETeam Team, UVerticalBox* Places)
 {
-	const bool bRed = Team == ETeam::Red;
-	UVerticalBox* Box = WidgetTree->ConstructWidget<UVerticalBox>();
-	AddFill(Row, *Box, 1.0f, FMargin(0.0f));
-
-	UBorder* Header = MenuStyle::MakePanel(*WidgetTree, bRed ? MenuStyle::Red : MenuStyle::Blue, FMargin(20.0f, 10.0f));
-	Box->AddChildToVerticalBox(Header)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 12.0f));
-	UHorizontalBox* HeaderRow = WidgetTree->ConstructWidget<UHorizontalBox>();
-	Header->AddChild(HeaderRow);
-	AddFill(*HeaderRow, *MenuStyle::MakeText(*WidgetTree, bRed ? LOCTEXT("RedTeam", "RED TEAM") : LOCTEXT("BlueTeam", "BLUE TEAM"), 26, FLinearColor::White, true), 1.0f, FMargin(0.0f));
-	Column.CountText = MenuStyle::MakeText(*WidgetTree, FText::GetEmpty(), 26, FLinearColor::White, true);
-	HeaderRow->AddChildToHorizontalBox(Column.CountText);
-
-	for (int32 Index = 0; Index < ALobbyGameState::TeamSize; ++Index)
+	for (UWidget* Child : Places->GetAllChildren())
 	{
-		ULobbySlotWidget* Place = WidgetTree->ConstructWidget<ULobbySlotWidget>();
-		Box->AddChildToVerticalBox(Place)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 10.0f));
-		Column.Places.Add(Place);
+		if (ULobbySlotWidget* Place = Cast<ULobbySlotWidget>(Child))
+		{
+			Column.Places.Add(Place);
+		}
 	}
-
-	UHorizontalBox* Buttons = WidgetTree->ConstructWidget<UHorizontalBox>();
-	Box->AddChildToVerticalBox(Buttons);
-	Column.JoinButton = UMenuButton::Make(*WidgetTree, bRed ? LOCTEXT("JoinRed", "JOIN RED") : LOCTEXT("JoinBlue", "JOIN BLUE"), 18);
 	Column.JoinButton->OnPressedNative.AddWeakLambda(this, [this, Team]
 	{
 		GetOwningPlayer<ALobbyPlayerController>()->ServerJoinTeam(Team);
 	});
-	AddFill(*Buttons, *Column.JoinButton, 1.0f, FMargin(0.0f));
 
-	Column.AddBotButton = UMenuButton::Make(*WidgetTree, LOCTEXT("AddBot", "ADD BOT"), 18);
 	Column.AddBotButton->OnPressedNative.AddWeakLambda(this, [this, Team]
 	{
 		if (ALobbyGameMode* GameMode = GetHostGameMode())
@@ -152,26 +90,41 @@ void ULobbyWidget::BuildTeam(UHorizontalBox& Row, FLobbyTeamColumn& Column, ETea
 		}
 	});
 	Column.AddBotButton->SetVisibility(GetHostGameMode() ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-	AddFill(*Buttons, *Column.AddBotButton, 1.0f, FMargin(10.0f, 0.0f, 0.0f, 0.0f));
 }
 
-TArray<TObjectPtr<UMenuButton>> ULobbyWidget::BuildList(UVerticalBox& Parent, const FText& Heading, const TArray<FText>& Names, void (ULobbyWidget::*OnChosen)(int32))
+// The Designer supplies the initial cells. Extra configured choices reuse the first cell's class.
+TArray<TObjectPtr<UMenuButton>> ULobbyWidget::BindChoices(UUniformGridPanel* Grid, const TArray<FText>& Names, void (ULobbyWidget::*OnChosen)(int32))
 {
 	TArray<TObjectPtr<UMenuButton>> Buttons;
-	Parent.AddChildToVerticalBox(MenuStyle::MakeText(*WidgetTree, Heading, 20, MenuStyle::Muted, true))->SetPadding(FMargin(0.0f, 10.0f));
-	UHorizontalBox* Row = nullptr;
-	for (int32 Index = 0; Index < Names.Num(); ++Index)
+	for (UWidget* Child : Grid->GetAllChildren())
 	{
-		const bool bLeft = Index % 2 == 0;
-		if (bLeft)
+		if (UMenuButton* Button = Cast<UMenuButton>(Child))
 		{
-			Row = WidgetTree->ConstructWidget<UHorizontalBox>();
-			Parent.AddChildToVerticalBox(Row)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+			Buttons.Add(Button);
 		}
-		UMenuButton* Button = UMenuButton::Make(*WidgetTree, Names[Index], 20);
-		Button->OnPressedNative.AddUObject(this, OnChosen, Index);
-		AddFill(*Row, *Button, 1.0f, bLeft ? FMargin(0.0f, 0.0f, 4.0f, 0.0f) : FMargin(4.0f, 0.0f, 0.0f, 0.0f));
+	}
+	if (!ensure(!Buttons.IsEmpty()))
+	{
+		return Buttons;
+	}
+	while (Buttons.Num() < Names.Num())
+	{
+		const int32 Index = Buttons.Num();
+		UMenuButton* Button = CreateWidget<UMenuButton>(GetOwningPlayer(), Buttons[0]->GetClass());
+		Grid->AddChildToUniformGrid(Button, Index / 2, Index % 2);
 		Buttons.Add(Button);
+	}
+	for (int32 Index = 0; Index < Buttons.Num(); ++Index)
+	{
+		if (Names.IsValidIndex(Index))
+		{
+			Buttons[Index]->SetLabel(Names[Index]);
+			Buttons[Index]->OnPressedNative.AddUObject(this, OnChosen, Index);
+		}
+		else
+		{
+			Buttons[Index]->SetVisibility(ESlateVisibility::Collapsed);
+		}
 	}
 	return Buttons;
 }
