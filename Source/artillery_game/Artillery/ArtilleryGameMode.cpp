@@ -74,6 +74,13 @@ void AArtilleryGameMode::PostLogin(APlayerController* NewPlayer)
 {
 	NewPlayer->GetPlayerState<AArtilleryPlayerState>()->Team = GetSmallerTeam();
 	Super::PostLogin(NewPlayer);
+	RefreshTurnOrder();
+}
+
+void AArtilleryGameMode::Logout(AController* Exiting)
+{
+	Super::Logout(Exiting);
+	RefreshTurnOrder(Exiting);
 }
 
 void AArtilleryGameMode::HandleMatchHasStarted()
@@ -150,12 +157,21 @@ void AArtilleryGameMode::StartNextTurn()
 	{
 		return;
 	}
-	AArtilleryPlayerState* Player = FindNextPlayer();
+	auto Order = BuildTurnOrder(false);
+	AArtilleryPlayerState* Player = Order.IsEmpty() ? nullptr : Order[0].Get();
 	if (!Player)
 	{
 		// Everyone has left. Look again on the next frame.
 		ScheduleNextTurn(0.0f);
 		return;
+	}
+	for (APlayerState* Entry : GameState->PlayerArray)
+	{
+		if (auto* State = Cast<AArtilleryPlayerState>(Entry); State && State->Delay > 0)
+		{
+			State->Delay = State == Player ? 0 : State->Delay - 1;
+			State->ForceNetUpdate();
+		}
 	}
 	Player->LastTurnNumber = ++TurnNumber;
 	++TurnsThisRound;
@@ -179,6 +195,7 @@ void AArtilleryGameMode::StartNextTurn()
 
 	FTurnInfo Turn;
 	Turn.Player = Player;
+	Turn.Order = MoveTemp(Order);
 	Turn.Phase = ETurnPhase::Acting;
 	Turn.EndTime = GameState->GetServerWorldTimeSeconds() + TurnDuration;
 	GetGameState<AArtilleryGameState>()->SetTurn(Turn);
@@ -265,6 +282,7 @@ void AArtilleryGameMode::HandleTankDeath(const ATankPawn& Tank, const AControlle
 	{
 		Victim->bEliminated = true;
 		Victim->ForceNetUpdate();
+		RefreshTurnOrder();
 		if (ActiveTank.IsValid() && IsTeamOut())
 		{
 			// Nobody is left to shoot at, so the turn does not have to run out first.
@@ -324,28 +342,74 @@ void AArtilleryGameMode::HandleActiveTankDestroyed(AActor* Tank)
 	ScheduleNextTurn(0.0f);
 }
 
-AArtilleryPlayerState* AArtilleryGameMode::FindNextPlayer() const
+void AArtilleryGameMode::RefreshTurnOrder(const AController* Leaving)
 {
-	const AArtilleryPlayerState* Previous = Cast<AArtilleryPlayerState>(GetGameState<AArtilleryGameState>()->GetTurn().Player);
-	// A player who left takes their team with them. The longest wait then decides alone.
-	const ETeam PreviousTeam = Previous ? Previous->Team : ETeam::None;
+	auto* State = GetGameState<AArtilleryGameState>();
+	if (State && State->GetTurn().Player && !State->GetMatch().bEnded)
+	{
+		FTurnInfo Turn = State->GetTurn();
+		Turn.Order = BuildTurnOrder(true, Leaving);
+		State->SetTurn(Turn);
+	}
+}
 
-	AArtilleryPlayerState* Next = nullptr;
+TArray<TObjectPtr<AArtilleryPlayerState>> AArtilleryGameMode::BuildTurnOrder(bool bIncludeCurrent, const AController* Leaving) const
+{
+	struct FEntry
+	{
+		AArtilleryPlayerState* Player;
+		int32 LastTurn;
+		int32 Delay;
+	};
+	TArray<FEntry> Candidates;
+	TArray<TObjectPtr<AArtilleryPlayerState>> Order;
+	const auto* Previous = Cast<AArtilleryPlayerState>(GetGameState<AArtilleryGameState>()->GetTurn().Player);
+	ETeam PreviousTeam = Previous && Previous->GetOwningController() != Leaving ? Previous->Team : ETeam::None;
+	int32 Blue = 0;
+	int32 Red = 0;
 	for (APlayerState* Player : GameState->PlayerArray)
 	{
-		AArtilleryPlayerState* Candidate = Cast<AArtilleryPlayerState>(Player);
-		if (!Candidate || !Candidate->GetOwningController() || Candidate->IsOnlyASpectator() || Candidate->bEliminated)
+		auto* State = Cast<AArtilleryPlayerState>(Player);
+		if (!State || !State->GetOwningController() || State->GetOwningController() == Leaving || State->IsOnlyASpectator() || State->bEliminated)
 		{
 			continue;
 		}
-		const bool bOtherTeam = Candidate->Team != PreviousTeam;
-		const bool bNextIsOtherTeam = Next && Next->Team != PreviousTeam;
-		if (!Next || (bOtherTeam != bNextIsOtherTeam ? bOtherTeam : Candidate->LastTurnNumber < Next->LastTurnNumber))
+		Candidates.Add({ State, State->LastTurnNumber, State->Delay });
+		Blue += State->Team == ETeam::Blue;
+		Red += State->Team == ETeam::Red;
+		if (bIncludeCurrent && State == Previous)
 		{
-			Next = Candidate;
+			Order.Add(State);
 		}
 	}
-	return Next;
+
+	// Forecast on copies so asking for the list never consumes a turn or changes delay.
+	const int32 Count = Blue && Red ? 2 * FMath::Max(Blue, Red) : Candidates.Num();
+	int32 Number = TurnNumber;
+	while (Order.Num() < Count)
+	{
+		FEntry* Next = &Candidates[0];
+		for (FEntry& Entry : Candidates)
+		{
+			// Lower delay first. Ties alternate teams, then favor the longest wait.
+			const bool bOtherTeam = Entry.Player->Team != PreviousTeam;
+			const bool bNextOtherTeam = Next->Player->Team != PreviousTeam;
+			const bool bWinsTie = bOtherTeam != bNextOtherTeam ? bOtherTeam : Entry.LastTurn < Next->LastTurn;
+			if (Entry.Delay < Next->Delay || (Entry.Delay == Next->Delay && bWinsTie))
+			{
+				Next = &Entry;
+			}
+		}
+		Order.Add(Next->Player);
+		PreviousTeam = Next->Player->Team;
+		Next->LastTurn = ++Number;
+		Next->Delay = 0;
+		for (FEntry& Entry : Candidates)
+		{
+			Entry.Delay = FMath::Max(0, Entry.Delay - 1);
+		}
+	}
+	return Order;
 }
 
 bool AArtilleryGameMode::AddBot(EBotDifficulty Difficulty)
@@ -376,6 +440,7 @@ bool AArtilleryGameMode::SpawnBot(EBotDifficulty Difficulty, ETeam Team, int32 V
 	State->Team = Team;
 	State->VehicleIndex = VehicleIndex;
 	RestartPlayer(Bot);
+	RefreshTurnOrder();
 	return true;
 }
 

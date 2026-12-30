@@ -2,7 +2,10 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Components/Button.h"
 #include "Components/DynamicMeshComponent.h"
+#include "GameHUDWidget.h"
 #include "DestructibleTerrain.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Engine/World.h"
@@ -430,6 +433,23 @@ bool FCheckTerrainCutaway::Update()
 	{
 		Key(IE_Released);
 		Test->TestTrue(TEXT("Second press restores full geometry"), Full->IsVisible());
+		TArray<UUserWidget*> Screens;
+		UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, Screens, UGameHUDWidget::StaticClass());
+		if (Test->TestEqual(TEXT("One combat HUD"), Screens.Num(), 1))
+		{
+			auto* Button = Cast<UButton>(Screens[0]->GetWidgetFromName(TEXT("TerrainButton")));
+			if (Test->TestNotNull(TEXT("Terrain view button"), Button))
+			{
+				Test->TestTrue(TEXT("HUD allows clicks on its children"),
+					Screens[0]->GetRootWidget()->GetVisibility() == ESlateVisibility::SelfHitTestInvisible);
+				Test->TestTrue(TEXT("Terrain button accepts clicks without taking keyboard focus"),
+					Button->GetVisibility() == ESlateVisibility::Visible && !Button->GetIsFocusable());
+				Button->OnClicked.Broadcast();
+				Test->TestFalse(TEXT("Click hides the foreground"), Full->IsVisible());
+				Button->OnClicked.Broadcast();
+				Test->TestTrue(TEXT("Next click restores the foreground"), Full->IsVisible());
+			}
+		}
 		Block->Destroy();
 		return true;
 	}

@@ -6,7 +6,7 @@
 
 AArtilleryHUD::AArtilleryHUD()
 {
-	static ConstructorHelpers::FClassFinder<UGameHUDWidget> HUDWidget(TEXT("/Game/Artillery/UI/WBP_GameHUD"));
+	static ConstructorHelpers::FClassFinder<UGameHUDWidget> HUDWidget(TEXT("/Game/Artillery/UI/WBP_InGameHUD"));
 	ScreenClass = HUDWidget.Class;
 }
 

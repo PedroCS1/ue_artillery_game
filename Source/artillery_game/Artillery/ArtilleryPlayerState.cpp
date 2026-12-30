@@ -9,6 +9,7 @@ void AArtilleryPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 	DOREPLIFETIME(AArtilleryPlayerState, VehicleIndex);
 	DOREPLIFETIME(AArtilleryPlayerState, bReady);
 	DOREPLIFETIME(AArtilleryPlayerState, bEliminated);
+	DOREPLIFETIME(AArtilleryPlayerState, Delay);
 }
 
 void AArtilleryPlayerState::CopyProperties(APlayerState* PlayerState)

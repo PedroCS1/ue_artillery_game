@@ -78,6 +78,13 @@ namespace
 			case EStep::WaitForPlayer:
 				if (bMine && bActing)
 				{
+					if (!Test.TestEqual(TEXT("Player and bot in the turn list"), Turn.Order.Num(), 2))
+					{
+						return true;
+					}
+					Test.TestTrue(TEXT("Current player leads the list"), Turn.Order[0] == Turn.Player);
+					Test.TestTrue(TEXT("Both start without delay"), Turn.Order[0]->Delay == 0 && Turn.Order[1]->Delay == 0);
+					ExpectedNext = Turn.Order[1];
 					TurnWind = Wind;
 					Next(EStep::RunOutOfTime, Now);
 				}
@@ -96,6 +103,9 @@ namespace
 				}
 				if (!bMine)
 				{
+					Test.TestTrue(TEXT("The forecast player acts next"), Turn.Player == ExpectedNext.Get());
+					Test.TestTrue(TEXT("The order rotates with the turn"), Turn.Order.Num() == 2 &&
+						Turn.Order[0] == Turn.Player && Turn.Order[1] == Controller->PlayerState);
 					Test.TestTrue(TEXT("The turn lasted its full time"), FMath::IsNearlyEqual(Elapsed, GameMode->GetTurnDuration(), TimeTolerance));
 					Test.TestEqual(TEXT("The unfinished charge fired nothing"), Flying, 0);
 					Test.TestTrue(TEXT("The weapon is locked"), Weapon->GetState() == EWeaponState::Locked);
@@ -205,6 +215,7 @@ namespace
 		double StepTime = -1.0;
 		FVector StartLocation = FVector::ZeroVector;
 		FVector TurnWind = FVector::ZeroVector;
+		TWeakObjectPtr<AArtilleryPlayerState> ExpectedNext;
 		float StartAim = 0.0f;
 		double ShellX = 0.0;
 		TWeakObjectPtr<AProjectileBase> Missed;

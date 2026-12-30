@@ -33,6 +33,10 @@ struct FTurnInfo
 	/** Server time when the player's time runs out. Only used while they are acting. */
 	UPROPERTY(BlueprintReadOnly, Category = "Turn")
 	double EndTime = 0.0;
+
+	/** One rotation, starting with the current player. Smaller teams can play more than once. */
+	UPROPERTY()
+	TArray<TObjectPtr<AArtilleryPlayerState>> Order;
 };
 
 /** Match state every player can see. */

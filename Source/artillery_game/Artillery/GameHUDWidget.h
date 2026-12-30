@@ -7,6 +7,7 @@
 class AArtilleryGameState;
 class ATankPawn;
 class UBorder;
+class UButton;
 class UCanvasPanel;
 class UDamageTextWidget;
 class UProgressBar;
@@ -109,6 +110,33 @@ private:
 	void UpdateTanks(const AArtilleryGameState& State);
 	void UpdateWind(const AArtilleryGameState& State);
 	void UpdateMatch(const AArtilleryGameState& State);
+	void UpdateTurnOrder(const AArtilleryGameState& State);
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UBorder> TurnOrderPanel;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UVerticalBox> TurnOrderList;
+
+	/** Owned by TurnOrderList. Row zero holds the column headings. */
+	struct FOrderRow
+	{
+		UBorder* Background;
+		UTextBlock* Position;
+		UTextBlock* Name;
+		UTextBlock* Delay;
+		FString DisplayName;
+		int32 DisplayDelay = INDEX_NONE;
+	};
+	TArray<FOrderRow> OrderRows;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UButton> TerrainButton;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> TerrainLabel;
+
+	FText TerrainViewLabel;
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UCanvasPanel> TankLayer;

@@ -37,6 +37,10 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
 	bool bEliminated = false;
 
+	/** Extra turns to wait before playing. No items add delay yet. */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Turn")
+	int32 Delay = 0;
+
 	/** Server only: the number of the last turn this player had. 0 if they have not played yet. */
 	int32 LastTurnNumber = 0;
 

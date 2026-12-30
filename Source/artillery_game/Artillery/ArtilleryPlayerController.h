@@ -22,6 +22,10 @@ public:
 	/** Seconds until this player goes back to the menu after a match. */
 	float GetTimeUntilMenu() const;
 
+	UFUNCTION()
+	void ToggleTerrainView();
+	bool IsTerrainCutaway() const { return bTerrainCutaway; }
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
@@ -45,7 +49,6 @@ protected:
 	float ResultTime = 10.0f;
 
 private:
-	void ToggleTerrainView();
 	bool bTerrainCutaway = false;
 
 	void OnFocusPressed();
