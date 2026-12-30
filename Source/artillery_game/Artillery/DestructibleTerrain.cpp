@@ -178,6 +178,56 @@ void ADestructibleTerrain::BuildChunks()
 	Solid->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
+void ADestructibleTerrain::SetCutaway(TOptional<double> PlaneY)
+{
+	if (!bChunksReady || CutawayY == PlaneY)
+	{
+		return;
+	}
+	CutawayY = PlaneY;
+	if (PlaneY.IsSet() && !FMath::IsNearlyEqual(CachedPlaneY, PlaneY.GetValue()))
+	{
+		for (const auto& Pair : BackHalves)
+		{
+			Pair.Value->DestroyComponent();
+		}
+		BackHalves.Reset();
+		CachedPlaneY = PlaneY.GetValue();
+	}
+	for (UDynamicMeshComponent* Chunk : Chunks)
+	{
+		RefreshCutaway(*Chunk);
+	}
+}
+
+void ADestructibleTerrain::RefreshCutaway(UDynamicMeshComponent& Chunk)
+{
+	const auto Bounds = Chunk.GetDynamicMesh()->GetMeshRef().GetBounds();
+	const double LocalY = CachedPlaneY - GetActorLocation().Y;
+	const bool bFull = !CutawayY.IsSet() || Bounds.IsEmpty() || Bounds.Max.Y <= LocalY;
+	const bool bSlice = !bFull && Bounds.Min.Y < LocalY;
+	UDynamicMeshComponent* Back = BackHalves.FindRef(&Chunk);
+	if (bSlice && !Back)
+	{
+		Back = NewObject<UDynamicMeshComponent>(this);
+		SetUpMeshComponent(*Back);
+		Back->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Back->SetCanEverAffectNavigation(false);
+		Back->SetDeferredCollisionUpdatesEnabled(true, false);
+		Back->ConfigureMaterialSet(GetMaterials());
+		Back->SetupAttachment(GetRootComponent());
+		Back->GetDynamicMesh()->SetMesh(Chunk.GetDynamicMesh()->GetMeshRef());
+		TerrainMesh::KeepBack(*Back->GetDynamicMesh(), LocalY, GetInsideMaterialId());
+		Back->RegisterComponent();
+		BackHalves.Add(&Chunk, Back);
+	}
+	Chunk.SetVisibility(bFull);
+	if (Back)
+	{
+		Back->SetVisibility(bSlice);
+	}
+}
+
 void ADestructibleTerrain::Explode(UWorld& World, const FHitResult& Hit, float Radius, float Depth)
 {
 	if (Radius <= 0.0f || Depth <= 0.0f)
@@ -261,5 +311,14 @@ void ADestructibleTerrain::CutNewCraters()
 	for (UDynamicMeshComponent* Chunk : Changed)
 	{
 		Chunk->UpdateCollision(false);
+		if (UDynamicMeshComponent* Back = BackHalves.FindRef(Chunk))
+		{
+			BackHalves.Remove(Chunk);
+			Back->DestroyComponent();
+		}
+		if (CutawayY.IsSet())
+		{
+			RefreshCutaway(*Chunk);
+		}
 	}
 }

@@ -2,13 +2,16 @@
 
 #include "ArtilleryCameraManager.h"
 #include "ArtilleryGameState.h"
+#include "DestructibleTerrain.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerState.h"
+#include "InputCoreTypes.h"
 #include "InputActionValue.h"
 #include "RoomSubsystem.h"
 #include "Widgets/SViewport.h"
@@ -76,12 +79,27 @@ void AArtilleryPlayerController::SetupInputComponent()
 	}
 
 	UEnhancedInputComponent* Input = CastChecked<UEnhancedInputComponent>(InputComponent);
+	InputComponent->BindKey(EKeys::T, IE_Pressed, this, &ThisClass::ToggleTerrainView);
 	Input->BindAction(CameraFocusAction, ETriggerEvent::Started, this, &ThisClass::OnFocusPressed);
 	Input->BindAction(CameraFocusAction, ETriggerEvent::Completed, this, &ThisClass::OnFocusReleased);
 	Input->BindAction(CameraDragAction, ETriggerEvent::Started, this, &ThisClass::OnDragStarted);
 	Input->BindAction(CameraDragAction, ETriggerEvent::Triggered, this, &ThisClass::OnDragged);
 	Input->BindAction(CameraDragAction, ETriggerEvent::Completed, this, &ThisClass::OnDragEnded);
 	Input->BindAction(CameraZoomAction, ETriggerEvent::Triggered, this, &ThisClass::OnZoom);
+}
+
+void AArtilleryPlayerController::ToggleTerrainView()
+{
+	bTerrainCutaway = !bTerrainCutaway;
+	TOptional<double> PlaneY;
+	if (bTerrainCutaway)
+	{
+		PlaneY = GetPawn() ? GetPawn()->GetActorLocation().Y : 0.0;
+	}
+	for (TActorIterator<ADestructibleTerrain> Terrain(GetWorld()); Terrain; ++Terrain)
+	{
+		Terrain->SetCutaway(PlaneY);
+	}
 }
 
 void AArtilleryPlayerController::OnFocusPressed()

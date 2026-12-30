@@ -45,6 +45,9 @@ protected:
 	float ResultTime = 10.0f;
 
 private:
+	void ToggleTerrainView();
+	bool bTerrainCutaway = false;
+
 	void OnFocusPressed();
 	void OnFocusReleased();
 	void OnDragStarted();

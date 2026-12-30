@@ -8,6 +8,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
+#include "InputKeyEventArgs.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/WorldSettings.h"
 #include "GeometryScript/MeshBooleanFunctions.h"
@@ -371,6 +373,100 @@ bool FTerrainSolidTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("An open shell can be made solid"), TerrainMesh::MakeSolid(*Shell));
 		TestNearlyEqual(FString::Printf(TEXT("Volume of a %s shell"), Direction.Key), GetVolume(Shell) / FullVolume, 1.0f, 0.01f);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTerrainCutawayTest, "Artillery.Terrain.Cutaway", TerrainTestFlags)
+
+class FCheckTerrainCutaway : public IAutomationLatentCommand
+{
+public:
+	explicit FCheckTerrainCutaway(FAutomationTestBase* InTest) : Test(InTest) {}
+	virtual bool Update() override;
+
+private:
+	FAutomationTestBase* Test;
+	TWeakObjectPtr<ADestructibleTerrain> TestBlock;
+	int32 Step = 0;
+};
+
+bool FCheckTerrainCutaway::Update()
+{
+	UWorld* World = AutomationCommon::GetAnyGameWorld();
+	APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	if (!Controller || !Controller->GetPawn())
+	{
+		return false;
+	}
+	const FVector Center(TestX, 0.0, 500.0);
+	const auto Key = [Controller](EInputEvent Event)
+	{
+		Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::T, Event, Event == IE_Pressed ? 1.0f : 0.0f));
+	};
+	if (Step == 0)
+	{
+		const FTransform Transform(FQuat::Identity, Center + FVector(0.0, 40.0, -250.0), FVector(3.0));
+		TestBlock = World->SpawnActorDeferred<ADestructibleTerrain>(ADestructibleTerrain::StaticClass(), Transform);
+		TestBlock->SetMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+		TestBlock->FinishSpawning(Transform);
+		if (!Test->TestEqual(TEXT("One solid block"), TestBlock->GetChunks().Num(), 1))
+		{
+			return true;
+		}
+		Test->TestTrue(TEXT("Full terrain by default"), TestBlock->GetChunks()[0]->IsVisible());
+		Key(IE_Pressed);
+		++Step;
+		return false;
+	}
+	ADestructibleTerrain* Block = TestBlock.Get();
+	UDynamicMeshComponent* Full = Block->GetChunks()[0];
+	if (Step == 1)
+	{
+		Key(IE_Released);
+		++Step;
+		return false;
+	}
+	if (Step == 3)
+	{
+		Key(IE_Released);
+		Test->TestTrue(TEXT("Second press restores full geometry"), Full->IsVisible());
+		Block->Destroy();
+		return true;
+	}
+	const FVector Camera = Center + FVector(0.0, 500.0, -500.0);
+	Test->TestFalse(TEXT("Foreground stays hidden after releasing T"), Full->IsVisible());
+	const auto VisibleVolume = [Block, Test = Test]()
+	{
+		double Volume = 0.0;
+		for (UDynamicMeshComponent* Part : TInlineComponentArray<UDynamicMeshComponent*>(Block))
+		{
+			if (Part->IsVisible())
+			{
+				Test->TestFalse(TEXT("Cutaway has no collision"), Part->IsCollisionEnabled());
+				Test->TestNearlyEqual(TEXT("Cut ends at world Y zero"), Part->GetDynamicMesh()->GetMeshRef().GetBounds().Max.Y + Block->GetActorLocation().Y, 0.0, 0.01);
+				Volume += GetVolume(Part->GetDynamicMesh());
+			}
+		}
+		return Volume;
+	};
+	const double Before = VisibleVolume();
+	Test->TestTrue(TEXT("Back of block remains visible"), Before > 0.0);
+	FHitResult Hit;
+	World->LineTraceSingleByObjectType(Hit, Camera, Center, FCollisionObjectQueryParams(ECC_WorldStatic));
+	Test->TestTrue(TEXT("Hidden front still blocks shots"), Hit.GetComponent() == Full && Hit.ImpactPoint.Y > 0.0);
+	World->LineTraceSingleByObjectType(Hit, Center, Center - FVector(0.0, 0.0, 300.0), FCollisionObjectQueryParams(ECC_WorldStatic));
+	ADestructibleTerrain::Explode(*World, Hit, 80.0f, 40.0f);
+	const double After = VisibleVolume();
+	Test->TestTrue(TEXT("Crater updates the visible back"), After > 0.0 && After < Before);
+	Key(IE_Pressed);
+	++Step;
+	return false;
+}
+
+bool FTerrainCutawayTest::RunTest(const FString& Parameters)
+{
+	AutomationOpenMap(TEXT("/Game/Artillery/Maps/Lvl_Forest"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FCheckTerrainCutaway(this));
 	return true;
 }
 
