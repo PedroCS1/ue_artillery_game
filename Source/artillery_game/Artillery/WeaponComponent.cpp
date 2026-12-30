@@ -2,14 +2,19 @@
 
 #include "ArtilleryGameState.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
 #include "ProjectileBase.h"
+#include "Sound/SoundBase.h"
 #include "TankPawn.h"
+#include "UObject/ConstructorHelpers.h"
 #include "WindComponent.h"
 
 UWeaponComponent::UWeaponComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	SetIsReplicatedByDefault(true);
+	static ConstructorHelpers::FObjectFinder<USoundBase> Shot(TEXT("/Game/Artillery/Audio/S_TankShot.S_TankShot"));
+	ShotSound = Shot.Object;
 }
 
 void UWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -114,6 +119,16 @@ void UWeaponComponent::SpawnProjectile()
 	Launch.Velocity = Muzzle.GetRotation().GetForwardVector() * Speed;
 	Launch.Wind = GetWorld()->GetGameStateChecked<AArtilleryGameState>()->GetWind()->GetWind();
 	Projectile->Launch(Launch);
+	Projectile->ApplyStats(Tank->GetStats());
 	OnShotFired.Broadcast(*Projectile);
 	Projectile->FinishSpawning(Muzzle);
+	MulticastPlayShotSound(Muzzle.GetLocation());
+}
+
+void UWeaponComponent::MulticastPlayShotSound_Implementation(FVector_NetQuantize Location)
+{
+	if (ShotSound && GetNetMode() != NM_DedicatedServer)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, ShotSound, Location);
+	}
 }

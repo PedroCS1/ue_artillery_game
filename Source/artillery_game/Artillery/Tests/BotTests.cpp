@@ -7,7 +7,9 @@
 #include "BotController.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "HealthComponent.h"
 #include "ProjectileBase.h"
+#include "RoomSettings.h"
 #include "TankPawn.h"
 #include "Tests/AutomationCommon.h"
 
@@ -45,7 +47,19 @@ namespace
 				Test.AddInfo(FString::Printf(TEXT("Random seed %d"), Seed));
 				FMath::RandInit(Seed);
 				FMath::SRandInit(Seed);
-				GameMode->FillWithBots(Difficulty);
+				// No last round, so the match goes on until enough shots were fired.
+				GameMode->SetRules(EMatchMode::Score, 0);
+				// Every vehicle takes part, because their barrels are at different heights.
+				const int32 NumVehicles = GetDefault<URoomSettings>()->Vehicles.Num();
+				for (int32 Bot = 0; GameMode->AddBotInVehicle(Difficulty, Bot % NumVehicles); ++Bot)
+				{
+				}
+			}
+
+			// The test needs to see what each shell hit, so no tank may be destroyed.
+			for (TActorIterator<ATankPawn> It(World); It; ++It)
+			{
+				It->GetHealth()->Restore();
 			}
 
 			for (TActorIterator<AProjectileBase> It(World); It; ++It)
@@ -131,7 +145,7 @@ void FBotMissRateTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FStr
 bool FBotMissRateTest::RunTest(const FString& Parameters)
 {
 	const EBotDifficulty Difficulty = static_cast<EBotDifficulty>(StaticEnum<EBotDifficulty>()->GetValueByNameString(Parameters));
-	AutomationOpenMap(TEXT("/Game/Artillery/Maps/Lvl_ArtilleryTest"), true);
+	AutomationOpenMap(TEXT("/Game/Artillery/Maps/Lvl_Mesa"), true);
 	ADD_LATENT_AUTOMATION_COMMAND(FMeasureBotShots(*this, Difficulty));
 	return true;
 }

@@ -74,3 +74,6 @@ Plugins/**/Intermediate/*
 
 # Cache files for the editor to use
 DerivedDataCache/*
+
+# EOS credentials, private to each developer. See README.md
+Config/UserEngine.ini

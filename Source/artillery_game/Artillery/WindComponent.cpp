@@ -1,12 +1,16 @@
 #include "WindComponent.h"
 
-#include "Engine/World.h"
+#include "GameFramework/Actor.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
-#include "TimerManager.h"
+#include "Sound/SoundBase.h"
+#include "UObject/ConstructorHelpers.h"
 
 UWindComponent::UWindComponent()
 {
 	SetIsReplicatedByDefault(true);
+	static ConstructorHelpers::FObjectFinder<USoundBase> Gust(TEXT("/Game/Artillery/Audio/S_WindChange.S_WindChange"));
+	WindChangeSound = Gust.Object;
 }
 
 void UWindComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -15,17 +19,17 @@ void UWindComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(UWindComponent, Wind);
 }
 
-void UWindComponent::BeginPlay()
+void UWindComponent::UpdateWindForTurn()
 {
-	Super::BeginPlay();
-	if (GetOwner()->HasAuthority())
+	if (!GetOwner()->HasAuthority())
 	{
-		ChangeWind();
+		return;
 	}
-}
+	if (bHasInitialWind && FMath::RandRange(1, 100) > ChangeChancePercent)
+	{
+		return;
+	}
 
-void UWindComponent::ChangeWind()
-{
 	FVector Direction;
 	if (bAllowDepthWind)
 	{
@@ -38,17 +42,25 @@ void UWindComponent::ChangeWind()
 	}
 	SetWind(Direction * FMath::FRandRange(0.0f, MaxStrength));
 
-	GetWorld()->GetTimerManager().SetTimer(ChangeTimer, this, &UWindComponent::ChangeWind,
-		FMath::FRandRange(ChangeInterval.X, ChangeInterval.Y), false);
-}
-
-float UWindComponent::GetTimeUntilChange() const
-{
-	return GetWorld()->GetTimerManager().GetTimerRemaining(ChangeTimer);
+	bHasInitialWind = true;
 }
 
 void UWindComponent::SetWind(const FVector& NewWind)
 {
 	const FVector Allowed(NewWind.X, bAllowDepthWind ? NewWind.Y : 0.0, NewWind.Z);
+	const FVector PreviousWind = Wind;
 	Wind = Allowed.GetClampedToMaxSize(MaxStrength);
+	if (Wind != PreviousWind)
+	{
+		OnRep_Wind();
+	}
+}
+
+void UWindComponent::OnRep_Wind()
+{
+	// Skip the initial replicated state on joining clients.
+	if (WindChangeSound && GetOwner()->HasActorBegunPlay() && GetNetMode() != NM_DedicatedServer)
+	{
+		UGameplayStatics::PlaySound2D(this, WindChangeSound);
+	}
 }

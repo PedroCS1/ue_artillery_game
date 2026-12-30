@@ -9,6 +9,9 @@ public class artillery_game : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
+		// Merging files would make names clash: EosRooms.cpp opens the UE::Online namespace, and the tests reuse helper names.
+		bUseUnity = false;
+
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core",
 			"CoreUObject",
@@ -20,14 +23,23 @@ public class artillery_game : ModuleRules
 			"GameplayStateTreeModule",
 			"UMG",
 			"Niagara",
-			"Slate"
+			"CascadeRuntime",
+			"Slate",
+			"SlateCore",
+			"DeveloperSettings",
+			"OnlineSubsystem",
+			"OnlineSubsystemUtils"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { "RenderCore", "GeometryCore", "GeometryFramework", "GeometryScriptingCore" });
 
+		// Rooms over the internet, in EosRooms.cpp.
+		PrivateDependencyModuleNames.AddRange(new string[] { "CoreOnline", "EOSSDK", "EOSShared", "OnlineBase", "OnlineServicesInterface", "OnlineServicesCommon", "OnlineServicesEpicCommon" });
+
 		PublicIncludePaths.AddRange(new string[] {
 			"artillery_game",
 			"artillery_game/Artillery",
+			"artillery_game/Artillery/Menu",
 			"artillery_game/Variant_Platforming",
 			"artillery_game/Variant_Platforming/Animation",
 			"artillery_game/Variant_Combat",
@@ -42,12 +54,6 @@ public class artillery_game : ModuleRules
 			"artillery_game/Variant_SideScrolling/Interfaces",
 			"artillery_game/Variant_SideScrolling/UI"
 		});
-
-		// Uncomment if you are using Slate UI
-		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
-
-		// Uncomment if you are using online features
-		// PrivateDependencyModuleNames.Add("OnlineSubsystem");
 
 		// To include OnlineSubsystemSteam, add it to the plugins section in your uproject file with the Enabled attribute set to true
 	}

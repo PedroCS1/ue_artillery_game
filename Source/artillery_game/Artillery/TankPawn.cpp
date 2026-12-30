@@ -1,14 +1,19 @@
 #include "TankPawn.h"
 
+#include "ArtilleryGameMode.h"
+#include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "Engine/World.h"
-#include "GameFramework/GameModeBase.h"
+#include "GameFramework/PlayerController.h"
+#include "HealthComponent.h"
 #include "InputActionValue.h"
 #include "Net/UnrealNetwork.h"
+#include "Sound/SoundBase.h"
 #include "TankMovementComponent.h"
+#include "UObject/ConstructorHelpers.h"
 #include "WeaponComponent.h"
 
 namespace
@@ -16,6 +21,8 @@ namespace
 	constexpr double AimSendInterval = 0.05;
 	constexpr float RemoteAimInterpSpeed = 15.0f;
 	constexpr float HullTiltInterpSpeed = 10.0f;
+	/** Time for a tank to fall off the map after the ground below it was shot away. */
+	constexpr double FallBlameTime = 6.0;
 }
 
 ATankPawn::ATankPawn(const FObjectInitializer& ObjectInitializer)
@@ -34,6 +41,16 @@ ATankPawn::ATankPawn(const FObjectInitializer& ObjectInitializer)
 	Hull = CreateDefaultSubobject<USceneComponent>(TEXT("Hull"));
 	Hull->SetupAttachment(GetMesh());
 
+	static ConstructorHelpers::FObjectFinder<USoundBase> TurnCue(TEXT("/Game/Artillery/Audio/S_TurnStart.S_TurnStart"));
+	TurnStartSound = TurnCue.Object;
+
+	MovementAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("MovementAudio"));
+	MovementAudio->SetupAttachment(Hull);
+	MovementAudio->bAutoActivate = false;
+	MovementAudio->bStopWhenOwnerDestroyed = true;
+	static ConstructorHelpers::FObjectFinder<USoundBase> Tracks(TEXT("/Game/Artillery/Audio/S_TankMoving.S_TankMoving"));
+	MovementAudio->SetSound(Tracks.Object);
+
 	BodyMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BodyMesh"));
 	BodyMesh->SetupAttachment(Hull);
 	BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -49,6 +66,16 @@ ATankPawn::ATankPawn(const FObjectInitializer& ObjectInitializer)
 	Muzzle->SetupAttachment(BarrelPivot);
 
 	Weapon = CreateDefaultSubobject<UWeaponComponent>(TEXT("Weapon"));
+	Health = CreateDefaultSubobject<UHealthComponent>(TEXT("Health"));
+}
+
+void ATankPawn::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+	if (HasAuthority())
+	{
+		ActiveStats = Stats;
+	}
 }
 
 void ATankPawn::BeginPlay()
@@ -58,25 +85,65 @@ void ATankPawn::BeginPlay()
 	BarrelPivot->SetRelativeRotation(FRotator(DisplayedAimAngle, 0.0f, 0.0f));
 }
 
+float ATankPawn::TakeDamage(float Damage, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+{
+	const float Allowed = Super::TakeDamage(Damage, DamageEvent, EventInstigator, DamageCauser);
+	if (!HasAuthority() || Health->IsDead())
+	{
+		return 0.0f;
+	}
+	const float Lost = Health->ApplyDamage(Allowed / ActiveStats.Armor);
+	LastAttacker = EventInstigator;
+	LastHurtTime = GetWorld()->GetTimeSeconds();
+	if (Health->IsDead())
+	{
+		ReportDeath(EventInstigator);
+		Destroy();
+	}
+	return Lost;
+}
+
 void ATankPawn::FellOutOfWorld(const UDamageType& DamageType)
 {
-	AController* Driver = GetController();
-	Super::FellOutOfWorld(DamageType);
-
-	// Until there is death, a tank that falls off the map simply starts again.
-	if (HasAuthority() && Driver)
+	if (HasAuthority() && !IsActorBeingDestroyed())
 	{
-		GetWorld()->GetAuthGameMode()->RestartPlayer(Driver);
+		const bool bPushed = LastAttacker.IsValid() && GetWorld()->GetTimeSeconds() - LastHurtTime < FallBlameTime;
+		ReportDeath(bPushed ? LastAttacker.Get() : nullptr);
 	}
+	Super::FellOutOfWorld(DamageType);
+}
+
+void ATankPawn::ReportDeath(const AController* Killer) const
+{
+	if (AArtilleryGameMode* GameMode = GetWorld()->GetAuthGameMode<AArtilleryGameMode>())
+	{
+		GameMode->HandleTankDeath(*this, Killer);
+	}
+}
+
+float ATankPawn::GetDistanceToPoint(const FVector& Point) const
+{
+	const UCapsuleComponent* Capsule = GetCapsuleComponent();
+	const FVector Center = Capsule->GetComponentLocation();
+	const FVector ToEnd = Capsule->GetUpVector() * Capsule->GetScaledCapsuleHalfHeight_WithoutHemisphere();
+	return FMath::Max(FMath::PointDistToSegment(Point, Center - ToEnd, Center + ToEnd) - Capsule->GetScaledCapsuleRadius(), 0.0);
 }
 
 void ATankPawn::StartTurn()
 {
-	MovementLeft = MovementPerTurn;
+	MovementLeft = GetMovementPerTurn();
 	Weapon->ResetForTurn();
 	++TurnState.TurnId;
 	TurnState.MovementLeft = MovementLeft;
 	TurnState.bActive = true;
+
+	if (TurnStartSound)
+	{
+		if (APlayerController* Player = Cast<APlayerController>(GetController()))
+		{
+			Player->ClientPlaySound(TurnStartSound);
+		}
+	}
 }
 
 void ATankPawn::EndTurn()
@@ -125,9 +192,34 @@ void ATankPawn::SpendMovement(float Distance)
 	}
 }
 
+void ATankPawn::UpdateMovementAudio()
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	constexpr float MinimumSpeed = 5.0f;
+	const bool bIsDriving = GetCharacterMovement()->IsMovingOnGround() && FMath::Abs(GetVelocity().X) > MinimumSpeed;
+	if (bIsDriving == bMovementSoundActive)
+	{
+		return;
+	}
+	bMovementSoundActive = bIsDriving;
+	if (bIsDriving)
+	{
+		MovementAudio->FadeIn(0.08f, 1.0f);
+	}
+	else
+	{
+		MovementAudio->FadeOut(0.12f, 0.0f);
+	}
+}
+
 void ATankPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	UpdateMovementAudio();
 
 	if (IsLocallyControlled())
 	{
@@ -157,6 +249,7 @@ void ATankPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 void ATankPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(ATankPawn, ActiveStats, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ATankPawn, AimAngle, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(ATankPawn, TurnState, COND_OwnerOnly);
 }

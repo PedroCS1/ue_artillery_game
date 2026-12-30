@@ -33,7 +33,11 @@ float UTankMovementComponent::GetMaxSpeed() const
 {
 	// Limiting speed rather than input means a tank that cannot drive can still turn around to aim.
 	const ATankPawn* Tank = Cast<ATankPawn>(CharacterOwner);
-	return Tank && !Tank->CanDrive() ? 0.0f : Super::GetMaxSpeed();
+	if (!Tank)
+	{
+		return Super::GetMaxSpeed();
+	}
+	return Tank->CanDrive() ? Super::GetMaxSpeed() * Tank->GetStats().Speed : 0.0f;
 }
 
 void UTankMovementComponent::OnMovementUpdated(float DeltaSeconds, const FVector& OldLocation, const FVector& OldVelocity)

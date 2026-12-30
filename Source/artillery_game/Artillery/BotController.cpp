@@ -79,9 +79,7 @@ void ABotController::Tick(float DeltaSeconds)
 		}
 	}
 
-	// A shell uses the wind at launch, so wait if the wind would change while charging.
-	if (Plan && Tank->AimTowards(Plan->Angle)
-		&& Wind->GetTimeUntilChange() > Plan->Power * Weapon->GetChargeTime() + 0.2f)
+	if (Plan && Tank->AimTowards(Plan->Angle))
 	{
 		Weapon->StartCharge(Plan->Power);
 	}

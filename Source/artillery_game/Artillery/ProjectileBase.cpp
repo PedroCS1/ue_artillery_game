@@ -1,15 +1,20 @@
 #include "ProjectileBase.h"
 
+#include "CascadeFunctionLibrary.h"
+#include "Components/AudioComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DestructibleTerrain.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
-#include "NiagaraFunctionLibrary.h"
+#include "Particles/ParticleSystemComponent.h"
 #include "ShellMovementComponent.h"
+#include "TankPawn.h"
 #include "TimerManager.h"
+#include "VehicleStats.h"
 
 AProjectileBase::AProjectileBase()
 {
@@ -29,6 +34,12 @@ AProjectileBase::AProjectileBase()
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	Mesh->SetupAttachment(Collision);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	Trail = CreateDefaultSubobject<UParticleSystemComponent>(TEXT("Trail"));
+	Trail->SetupAttachment(Collision);
+
+	FlightSound = CreateDefaultSubobject<UAudioComponent>(TEXT("FlightSound"));
+	FlightSound->SetupAttachment(Collision);
 
 	Movement = CreateDefaultSubobject<UShellMovementComponent>(TEXT("Movement"));
 	Movement->ProjectileGravityScale = 1.0f;
@@ -52,6 +63,13 @@ void AProjectileBase::Launch(const FProjectileLaunch& NewLaunch)
 {
 	LaunchState = NewLaunch;
 	ApplyLaunch();
+}
+
+void AProjectileBase::ApplyStats(const FVehicleStats& Stats)
+{
+	MaxDamage *= Stats.Attack;
+	CraterRadius *= Stats.Digging;
+	CraterDepth *= Stats.Digging;
 }
 
 float AProjectileBase::GetRadius() const
@@ -80,6 +98,7 @@ void AProjectileBase::OnRep_LaunchState()
 void AProjectileBase::BeginPlay()
 {
 	Super::BeginPlay();
+	Shooter = GetInstigatorController();
 
 	// The shell starts at the shooter's muzzle, inside or beside its collision.
 	Collision->IgnoreActorWhenMoving(GetInstigator(), true);
@@ -110,10 +129,28 @@ void AProjectileBase::HandleStop(const FHitResult& Hit)
 	ImpactLocation = GetActorLocation();
 	bHasImpacted = true;
 	ADestructibleTerrain::Explode(*GetWorld(), Hit, CraterRadius, CraterDepth);
+	DamageTanks();
 	OnRep_Impact();
 	ForceNetUpdate();
 	SetLifeSpan(ImpactViewTime);
 	OnFinished.Broadcast();
+}
+
+float AProjectileBase::GetDamageAt(float Distance) const
+{
+	return MaxDamage * FMath::Clamp(1.0f - Distance / BlastRadius, 0.0f, 1.0f);
+}
+
+void AProjectileBase::DamageTanks()
+{
+	for (TActorIterator<ATankPawn> It(GetWorld()); It; ++It)
+	{
+		const float Damage = GetDamageAt(It->GetDistanceToPoint(ImpactLocation));
+		if (Damage > 0.0f)
+		{
+			UGameplayStatics::ApplyDamage(*It, Damage, Shooter.Get(), this, nullptr);
+		}
+	}
 }
 
 void AProjectileBase::OnRep_Impact()
@@ -126,9 +163,15 @@ void AProjectileBase::OnRep_Impact()
 	Movement->Deactivate();
 	SetActorLocation(ImpactLocation);
 	Mesh->SetVisibility(false);
+	Trail->DeactivateSystem();
+	FlightSound->Stop();
 	if (ImpactEffect)
 	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, ImpactEffect, ImpactLocation);
+		UCascadeFunctionLibrary::SpawnEmitterAtLocation(this, ImpactEffect, ImpactLocation);
+	}
+	if (ImpactSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, ImpactLocation);
 	}
 }
 

@@ -4,10 +4,14 @@
 #include "GameFramework/Actor.h"
 #include "ProjectileBase.generated.h"
 
-class UNiagaraSystem;
+class UAudioComponent;
+class UParticleSystem;
+class UParticleSystemComponent;
 class UShellMovementComponent;
+class USoundBase;
 class USphereComponent;
 class UStaticMeshComponent;
+struct FVehicleStats;
 
 DECLARE_MULTICAST_DELEGATE(FOnProjectileFinished);
 
@@ -45,11 +49,21 @@ public:
 	/** Server only. Call between deferred spawn and FinishSpawning. */
 	void Launch(const FProjectileLaunch& NewLaunch);
 
+	/** Server only: makes this shell as strong as the vehicle that fires it. Call once, before FinishSpawning. */
+	void ApplyStats(const FVehicleStats& Stats);
+
 	/** Server only. Fires once: when the shell hits something, or when it is removed without a hit, by MaxFlightTime or by leaving the map. */
 	FOnProjectileFinished OnFinished;
 
 	/** Server only. What the shell hit, or null while it flies. */
 	AActor* GetHitActor() const { return HitActor.Get(); }
+
+	/** Damage to a tank whose nearest side is this far from the center of the explosion. Nothing from BlastRadius on. */
+	float GetDamageAt(float Distance) const;
+
+	float GetMaxDamage() const { return MaxDamage; }
+	float GetCraterRadius() const { return CraterRadius; }
+	float GetCraterDepth() const { return CraterDepth; }
 
 	bool HasImpacted() const { return bHasImpacted; }
 
@@ -72,8 +86,27 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Projectile")
 	TObjectPtr<UShellMovementComponent> Movement;
 
+	/** Runs while the shell flies. The particles already in the air fade out after the impact. */
+	UPROPERTY(VisibleAnywhere, Category = "Projectile")
+	TObjectPtr<UParticleSystemComponent> Trail;
+
+	/** Plays while the shell flies. */
+	UPROPERTY(VisibleAnywhere, Category = "Projectile")
+	TObjectPtr<UAudioComponent> FlightSound;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile")
-	TObjectPtr<UNiagaraSystem> ImpactEffect;
+	TObjectPtr<UParticleSystem> ImpactEffect;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile")
+	TObjectPtr<USoundBase> ImpactSound;
+
+	/** Damage at the center of the explosion. A direct hit does slightly less, because the shell explodes just outside the tank. */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (ClampMin = 0))
+	float MaxDamage = 40.0f;
+
+	/** Tanks closer than this are hurt, the shooter and their team included. The damage fades evenly with distance. */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (ClampMin = 1, Units = "cm"))
+	float BlastRadius = 250.0f;
 
 	/** Distance from the middle of the crater to its rim. The rim is uneven, so this is the average. */
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (ClampMin = 0, Units = "cm"))
@@ -100,6 +133,9 @@ private:
 
 	void ApplyLaunch();
 
+	/** Server only. */
+	void DamageTanks();
+
 	UFUNCTION()
 	void OnRep_Impact();
 
@@ -113,6 +149,9 @@ private:
 	bool bHasImpacted = false;
 
 	TWeakObjectPtr<AActor> HitActor;
+
+	/** Server only. Kept because the shooter's tank may be gone before the shell lands. */
+	TWeakObjectPtr<AController> Shooter;
 
 	FTimerHandle FlightTimer;
 };
