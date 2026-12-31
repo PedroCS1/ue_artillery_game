@@ -54,6 +54,13 @@ namespace
 				for (int32 Bot = 0; GameMode->AddBotInVehicle(Difficulty, Bot % NumVehicles); ++Bot)
 				{
 				}
+				// Measure aim without Dual's repeated hits or Spade's terrain changes.
+				FBotSettings Settings = GameMode->GetBotSettings(Difficulty);
+				Settings.ItemUseChance = 0.0f;
+				for (TActorIterator<ABotController> It(World); It; ++It)
+				{
+					It->SetSettings(Settings);
+				}
 			}
 
 			// The test needs to see what each shell hit, so no tank may be destroyed.

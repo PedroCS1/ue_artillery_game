@@ -6,7 +6,7 @@
 
 AArtilleryHUD::AArtilleryHUD()
 {
-	static ConstructorHelpers::FClassFinder<UGameHUDWidget> HUDWidget(TEXT("/Game/Artillery/UI/WBP_GameHUD"));
+	static ConstructorHelpers::FClassFinder<UGameHUDWidget> HUDWidget(TEXT("/Game/Artillery/UI/WBP_InGameHUD"));
 	ScreenClass = HUDWidget.Class;
 }
 
@@ -17,6 +17,14 @@ void AArtilleryHUD::BeginPlay()
 	{
 		Screen = CreateWidget<UGameHUDWidget>(PlayerOwner, ScreenClass);
 		Screen->AddToPlayerScreen();
+	}
+}
+
+void AArtilleryHUD::ShowDamage(const FVector& WorldLocation, float Damage)
+{
+	if (Screen)
+	{
+		Screen->ShowDamage(WorldLocation, Damage);
 	}
 }
 

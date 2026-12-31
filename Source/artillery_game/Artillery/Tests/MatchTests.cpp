@@ -59,6 +59,14 @@ namespace
 			{
 				bPrepared = true;
 				Prepare();
+				// Scripted eliminations require the original rotation.
+				for (APlayerState* Entry : State->PlayerArray)
+				{
+					if (auto* Bot = Cast<AArtilleryPlayerState>(Entry); Bot && Bot->IsABot())
+					{
+						Bot->Inventory.Reset();
+					}
+				}
 				return false;
 			}
 

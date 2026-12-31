@@ -1,13 +1,13 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "ProjectileBase.h"
 #include "BotTypes.h"
 #include "GameFramework/GameMode.h"
 #include "MatchTypes.h"
 #include "ArtilleryGameMode.generated.h"
 
 class AArtilleryPlayerState;
-class AProjectileBase;
 class ATankPawn;
 enum class ETurnPhase : uint8;
 
@@ -32,6 +32,7 @@ public:
 	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual void InitGameState() override;
 	virtual void PostLogin(APlayerController* NewPlayer) override;
+	virtual void Logout(AController* Exiting) override;
 
 	/** Server only: changes the rules and starts counting again. A Score match with 0 rounds never ends. */
 	void SetRules(EMatchMode NewMode, int32 NewRounds);
@@ -117,15 +118,18 @@ private:
 	void EndTurn(ETurnPhase NextPhase);
 
 	void HandleTurnTimeout();
-	void HandleShotFired(AProjectileBase& Projectile);
+	int32 PendingShells = 0;
+	void HandleShotFired(AProjectileBase& First, FOnProjectileFinished* FollowUp);
 	void HandleShotFinished();
 
 	/** The active tank fell off the map or its player left. */
 	UFUNCTION()
 	void HandleActiveTankDestroyed(AActor* Tank);
 
-	/** Teams alternate, and within a team whoever has waited longest is next. Includes players whose tank was destroyed, unless they are out of the match. Null if nobody is playing. */
-	AArtilleryPlayerState* FindNextPlayer() const;
+	/** The same selection rules drive the actual next turn and the HUD preview. */
+	TArray<TObjectPtr<AArtilleryPlayerState>> BuildTurnOrder(bool bIncludeCurrent,
+		const AController* Leaving = nullptr, AArtilleryPlayerState** OutSkipped = nullptr) const;
+	void RefreshTurnOrder(const AController* Leaving = nullptr);
 
 	/** The tank that can act now. Null once it has shot or run out of time. */
 	TWeakObjectPtr<ATankPawn> ActiveTank;

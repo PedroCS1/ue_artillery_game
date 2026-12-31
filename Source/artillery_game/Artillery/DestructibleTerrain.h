@@ -46,6 +46,9 @@ public:
 	/** Server only: digs a crater where a shell hit. A hit on something else, such as a tank, digs into the ground just below it. */
 	static void Explode(UWorld& World, const FHitResult& Hit, float Radius, float Depth);
 
+	/** Show only the terrain behind the given world Y, or restore the full view if unset. */
+	void SetCutaway(TOptional<double> PlaneY);
+
 	/** Picks the mesh from code. In the editor, set it in the details panel instead. */
 	void SetMesh(UStaticMesh* NewMesh);
 
@@ -90,6 +93,13 @@ private:
 	void CutNewCraters();
 
 	void BuildChunks();
+	void RefreshCutaway(UDynamicMeshComponent& Chunk);
+	TOptional<double> CutawayY;
+	double CachedPlaneY = 0.0;
+
+	/** Render-only copies, cached until their source chunk changes. */
+	UPROPERTY(Transient)
+	TMap<TObjectPtr<UDynamicMeshComponent>, TObjectPtr<UDynamicMeshComponent>> BackHalves;
 	TArray<UMaterialInterface*> GetMaterials() const;
 	int32 GetInsideMaterialId() const;
 

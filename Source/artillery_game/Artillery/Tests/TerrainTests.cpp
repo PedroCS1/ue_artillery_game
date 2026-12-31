@@ -2,18 +2,25 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Components/Button.h"
 #include "Components/DynamicMeshComponent.h"
+#include "GameHUDWidget.h"
 #include "DestructibleTerrain.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
+#include "InputKeyEventArgs.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/WorldSettings.h"
 #include "GeometryScript/MeshBooleanFunctions.h"
 #include "GeometryScript/MeshPrimitiveFunctions.h"
 #include "GeometryScript/MeshQueryFunctions.h"
 #include "TankPawn.h"
+#include "ArtilleryGameState.h"
+#include "SceneController.h"
 #include "TerrainMesh.h"
 #include "Tests/AutomationCommon.h"
 #include "UDynamicMesh.h"
@@ -371,6 +378,177 @@ bool FTerrainSolidTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("An open shell can be made solid"), TerrainMesh::MakeSolid(*Shell));
 		TestNearlyEqual(FString::Printf(TEXT("Volume of a %s shell"), Direction.Key), GetVolume(Shell) / FullVolume, 1.0f, 0.01f);
 	}
+	return true;
+}
+
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FTerrainCutawayTest, "Artillery.Terrain.Cutaway", TerrainTestFlags)
+
+void FTerrainCutawayTest::GetTests(TArray<FString>& Names, TArray<FString>& Commands) const
+{
+	for (const TCHAR* Map : { TEXT("Forest"), TEXT("Frost"), TEXT("Mesa") })
+	{
+		Names.Add(Map);
+		Commands.Add(Map);
+	}
+}
+
+class FCheckTerrainCutaway : public IAutomationLatentCommand
+{
+public:
+	explicit FCheckTerrainCutaway(FAutomationTestBase* InTest) : Test(InTest) {}
+	virtual bool Update() override;
+
+private:
+	FAutomationTestBase* Test;
+	TWeakObjectPtr<ADestructibleTerrain> TestBlock;
+	int32 OriginalCount = 0;
+	TArray<TWeakObjectPtr<AActor>> Ornaments;
+	TWeakObjectPtr<AActor> AlreadyHidden;
+	int32 Step = 0;
+};
+
+bool FCheckTerrainCutaway::Update()
+{
+	UWorld* World = AutomationCommon::GetAnyGameWorld();
+	APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	if (!Controller || !Controller->GetPawn())
+	{
+		return false;
+	}
+	const AArtilleryGameState* State = World->GetGameState<AArtilleryGameState>();
+	ASceneController* Scene = State ? State->SceneController.Get() : nullptr;
+	if (!Test->TestNotNull(TEXT("Level registered a scene controller"), Scene))
+	{
+		return true;
+	}
+	const FVector Center(TestX, 0.0, 500.0);
+	const auto Key = [Controller](EInputEvent Event)
+	{
+		Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::T, Event, Event == IE_Pressed ? 1.0f : 0.0f));
+	};
+	if (Step == 0)
+	{
+		const FTransform Transform(FQuat::Identity, Center + FVector(0.0, 40.0, -250.0), FVector(3.0));
+		TestBlock = World->SpawnActorDeferred<ADestructibleTerrain>(ADestructibleTerrain::StaticClass(), Transform);
+		TestBlock->SetMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+		TestBlock->FinishSpawning(Transform);
+		if (!Test->TestEqual(TEXT("One solid block"), TestBlock->GetChunks().Num(), 1))
+		{
+			return true;
+		}
+		Test->TestTrue(TEXT("Full terrain by default"), TestBlock->GetChunks()[0]->IsVisible());
+		OriginalCount = Scene->ActorsToHide.Num();
+		int32 TerrainCount = 0;
+		for (AActor* Actor : Scene->ActorsToHide)
+		{
+			if (!Test->TestTrue(TEXT("Valid scene reference"), IsValid(Actor)))
+			{
+				continue;
+			}
+			if (Actor->IsA<ADestructibleTerrain>())
+			{
+				++TerrainCount;
+			}
+			else
+			{
+				Ornaments.Add(Actor);
+			}
+		}
+		Test->TestTrue(TEXT("Map has terrain to slice"), TerrainCount > 0);
+		if (!Test->TestTrue(TEXT("Map has foreground ornaments"), !Ornaments.IsEmpty()))
+		{
+			TestBlock->Destroy();
+			return true;
+		}
+		AlreadyHidden = World->SpawnActor<AActor>();
+		Controller->HiddenActors.Add(AlreadyHidden.Get());
+		Scene->ActorsToHide.Append({AlreadyHidden.Get(), nullptr, TestBlock.Get(), Ornaments[0].Get()});
+		Key(IE_Pressed);
+		++Step;
+		return false;
+	}
+	ADestructibleTerrain* Block = TestBlock.Get();
+	UDynamicMeshComponent* Full = Block->GetChunks()[0];
+	const auto CheckOrnaments = [this, Controller](bool bHidden)
+	{
+		for (const TWeakObjectPtr<AActor>& Ornament : Ornaments)
+		{
+			Test->TestEqual(GetNameSafe(Ornament.Get()), Controller->HiddenActors.Contains(Ornament.Get()), bHidden);
+		}
+	};
+	if (Step == 1)
+	{
+		Key(IE_Released);
+		++Step;
+		return false;
+	}
+	if (Step == 3)
+	{
+		Key(IE_Released);
+		Test->TestTrue(TEXT("Second press restores full geometry"), Full->IsVisible());
+		CheckOrnaments(false);
+		Test->TestTrue(TEXT("Previously hidden actor stays hidden"), Controller->HiddenActors.Contains(AlreadyHidden.Get()));
+		TArray<UUserWidget*> Screens;
+		UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, Screens, UGameHUDWidget::StaticClass());
+		if (Test->TestEqual(TEXT("One combat HUD"), Screens.Num(), 1))
+		{
+			auto* Button = Cast<UButton>(Screens[0]->GetWidgetFromName(TEXT("TerrainButton")));
+			if (Test->TestNotNull(TEXT("Terrain view button"), Button))
+			{
+				Test->TestTrue(TEXT("HUD allows clicks on its children"),
+					Screens[0]->GetRootWidget()->GetVisibility() == ESlateVisibility::SelfHitTestInvisible);
+				Test->TestTrue(TEXT("Terrain button accepts clicks without taking keyboard focus"),
+					Button->GetVisibility() == ESlateVisibility::Visible && !Button->GetIsFocusable());
+				Button->OnClicked.Broadcast();
+				Test->TestFalse(TEXT("Click hides the foreground"), Full->IsVisible());
+				CheckOrnaments(true);
+				Button->OnClicked.Broadcast();
+				Test->TestTrue(TEXT("Next click restores the foreground"), Full->IsVisible());
+				CheckOrnaments(false);
+			}
+		}
+		Controller->HiddenActors.Remove(AlreadyHidden.Get());
+		AlreadyHidden->Destroy();
+		Scene->ActorsToHide.SetNum(OriginalCount);
+		Block->Destroy();
+		return true;
+	}
+	const FVector Camera = Center + FVector(0.0, 500.0, -500.0);
+	CheckOrnaments(true);
+	Test->TestFalse(TEXT("Terrain keeps its visible half"), Controller->HiddenActors.Contains(Block));
+	Test->TestFalse(TEXT("Foreground stays hidden after releasing T"), Full->IsVisible());
+	const auto VisibleVolume = [Block, Test = Test]()
+	{
+		double Volume = 0.0;
+		for (UDynamicMeshComponent* Part : TInlineComponentArray<UDynamicMeshComponent*>(Block))
+		{
+			if (Part->IsVisible())
+			{
+				Test->TestFalse(TEXT("Cutaway has no collision"), Part->IsCollisionEnabled());
+				Test->TestNearlyEqual(TEXT("Cut ends at world Y zero"), Part->GetDynamicMesh()->GetMeshRef().GetBounds().Max.Y + Block->GetActorLocation().Y, 0.0, 0.01);
+				Volume += GetVolume(Part->GetDynamicMesh());
+			}
+		}
+		return Volume;
+	};
+	const double Before = VisibleVolume();
+	Test->TestTrue(TEXT("Back of block remains visible"), Before > 0.0);
+	FHitResult Hit;
+	World->LineTraceSingleByObjectType(Hit, Camera, Center, FCollisionObjectQueryParams(ECC_WorldStatic));
+	Test->TestTrue(TEXT("Hidden front still blocks shots"), Hit.GetComponent() == Full && Hit.ImpactPoint.Y > 0.0);
+	World->LineTraceSingleByObjectType(Hit, Center, Center - FVector(0.0, 0.0, 300.0), FCollisionObjectQueryParams(ECC_WorldStatic));
+	ADestructibleTerrain::Explode(*World, Hit, 80.0f, 40.0f);
+	const double After = VisibleVolume();
+	Test->TestTrue(TEXT("Crater updates the visible back"), After > 0.0 && After < Before);
+	Key(IE_Pressed);
+	++Step;
+	return false;
+}
+
+bool FTerrainCutawayTest::RunTest(const FString& Parameters)
+{
+	AutomationOpenMap(FString(TEXT("/Game/Artillery/Maps/Lvl_")) + Parameters, true);
+	ADD_LATENT_AUTOMATION_COMMAND(FCheckTerrainCutaway(this));
 	return true;
 }
 

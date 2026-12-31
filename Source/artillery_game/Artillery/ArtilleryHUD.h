@@ -15,6 +15,9 @@ class AArtilleryHUD : public AHUD
 public:
 	AArtilleryHUD();
 
+	/** Shows the damage a tank took, at a place in the world. */
+	void ShowDamage(const FVector& WorldLocation, float Damage);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;

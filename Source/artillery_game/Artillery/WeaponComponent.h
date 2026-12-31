@@ -1,10 +1,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "ProjectileBase.h"
+#include "ArtilleryPlayerState.h"
 #include "Components/ActorComponent.h"
 #include "WeaponComponent.generated.h"
 
-class AProjectileBase;
 class USoundBase;
 
 UENUM()
@@ -16,7 +17,7 @@ enum class EWeaponState : uint8
 	Locked
 };
 
-DECLARE_MULTICAST_DELEGATE_OneParam(FOnShotFired, AProjectileBase&);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnShotFired, AProjectileBase&, FOnProjectileFinished*);
 
 /**
  * Hold to charge, release to fire. Each of the owning client and the server tracks its own state,
@@ -58,7 +59,16 @@ public:
 	float GetShellRadius() const;
 	float GetShellGravityScale() const;
 
-	/** Server only: a shell has just been launched. */
+	void ToggleDual() { ToggleItem(EShotItem::Dual); }
+	void ToggleSpade() { ToggleItem(EShotItem::Spade); }
+
+	UFUNCTION(BlueprintCallable, Category = "Inventory")
+	void ToggleItem(EShotItem Item);
+
+	UFUNCTION(BlueprintPure, Category = "Inventory")
+	EShotItem GetSelectedItem() const { return SelectedItem; }
+
+	/** The second completion event is present only when a follow-up is queued. */
 	FOnShotFired OnShotFired;
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
@@ -82,17 +92,27 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon", meta = (ClampMin = 1, Units = "CentimetersPerSecond"))
 	float MaxLaunchSpeed = 2500.0f;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Inventory", meta = (ClampMin = "1.0"))
+	float SpadeAreaMultiplier = 5.0f;
+
+	/** Relative to this tank's normal crater depth, independent of footprint. */
+	UPROPERTY(EditDefaultsOnly, Category = "Inventory", meta = (ClampMin = "1.0"))
+	float SpadeDepthMultiplier = 5.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Inventory", meta = (ClampMin = "0.05", ClampMax = "1.0", Units = "s"))
+	float DualShotInterval = 0.25f;
+
 private:
 	UFUNCTION(Server, Reliable)
 	void ServerStartCharge();
 
 	UFUNCTION(Server, Reliable)
-	void ServerFire(float FiredPower);
+	void ServerFire(float FiredPower, EShotItem RequestedItem);
 
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastPlayShotSound(FVector_NetQuantize Location);
 
-	void SpawnProjectile();
+	EShotItem SelectedItem = EShotItem::None;
 
 	EWeaponState State = EWeaponState::Locked;
 	float Power = 0.0f;

@@ -69,7 +69,11 @@ namespace
 
 			// Fired for real, so the test fails if the weapon forgets to pass the stats on.
 			TWeakObjectPtr<AProjectileBase> Shell;
-			Tank->GetWeapon()->OnShotFired.AddLambda([&Shell](AProjectileBase& Fired) { Shell = &Fired; });
+			Tank->GetWeapon()->OnShotFired.AddLambda([&Shell, this](AProjectileBase& Fired, FOnProjectileFinished* Second)
+			{
+				Test.TestNull(TEXT("A normal shot has no second shell"), Second);
+				Shell = &Fired;
+			});
 			Tank->GetWeapon()->StartCharge();
 			Tank->GetWeapon()->ReleaseCharge();
 			if (Test.TestTrue(Name + TEXT(" fires"), Shell.IsValid()))

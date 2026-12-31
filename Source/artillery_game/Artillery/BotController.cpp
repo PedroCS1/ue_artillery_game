@@ -81,6 +81,14 @@ void ABotController::Tick(float DeltaSeconds)
 
 	if (Plan && Tank->AimTowards(Plan->Angle))
 	{
+		// Roll once when aim is settled. The weapon spends the entry only on fire.
+		const auto* Player = GetPlayerState<AArtilleryPlayerState>();
+		if (Player && !Player->Inventory.IsEmpty() && Weapon->GetSelectedItem() == EShotItem::None
+			&& (Settings.ItemUseChance >= 1.0f || FMath::FRand() < Settings.ItemUseChance))
+		{
+			const int32 Index = FMath::RandHelper(Player->Inventory.Num());
+			Weapon->ToggleItem(Player->Inventory[Index]);
+		}
 		Weapon->StartCharge(Plan->Power);
 	}
 }

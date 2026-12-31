@@ -1,18 +1,27 @@
 #include "GameHUDWidget.h"
 
+#include "Algo/Count.h"
 #include "ArtilleryGameState.h"
 #include "ArtilleryPlayerController.h"
 #include "ArtilleryPlayerState.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
+#include "Blueprint/WidgetTree.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
+#include "Components/Button.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/SizeBox.h"
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
+#include "DamageTextWidget.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HealthComponent.h"
+#include "InventoryButton.h"
 #include "Rendering/DrawElements.h"
 #include "TankPawn.h"
 #include "WeaponComponent.h"
@@ -98,12 +107,92 @@ void UTankMarkerWidget::UpdateTank(const ATankPawn& Tank, bool bShowAim)
 void UGameHUDWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
+	TerrainViewLabel = TerrainLabel->GetText();
+	if (auto* Controller = GetOwningPlayer<AArtilleryPlayerController>())
+	{
+		TerrainButton->OnClicked.AddDynamic(Controller, &AArtilleryPlayerController::ToggleTerrainView);
+	}
 	Markers.Add(MarkerPreview);
 	NormalTurnColor = LocalTurn->GetColorAndOpacity().GetSpecifiedColor();
 	NormalResultColor = ResultText->GetColorAndOpacity().GetSpecifiedColor();
 	BasePowerColor = PowerBar->GetFillColorAndOpacity();
+	BuildInventory();
 	Show(ResultPanel, false);
 	Show(TurnPanel, false);
+}
+
+void UGameHUDWidget::BuildInventory()
+{
+	InventoryPanel = WidgetTree->ConstructWidget<UBorder>();
+	InventoryPanel->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.008f, 0.012f, 0.018f, 0.88f),
+		12.0f, FLinearColor(0.65f, 0.52f, 0.28f, 0.85f), 1.5f));
+	InventoryPanel->SetPadding(FMargin(6, 10));
+	auto* InventoryRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("InventoryRow"));
+	InventoryRow->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	InventoryPanel->SetContent(InventoryRow);
+	auto* Cell = TankLayer->AddChildToCanvas(InventoryPanel);
+	Cell->SetAnchors(FAnchors(0, 1));
+	Cell->SetAlignment(FVector2D(0, 1));
+	Cell->SetAutoSize(true);
+	Cell->SetPosition(FVector2D(32, -32));
+	Cell->SetZOrder(2);
+	Show(InventoryPanel, false);
+
+	// Decorative HUD containers must let Slate hit-test the buttons beneath them.
+	for (UWidget* Parent = TankLayer; Parent; Parent = Parent->GetParent())
+	{
+		if (Parent->GetVisibility() == ESlateVisibility::HitTestInvisible)
+		{
+			Parent->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		}
+	}
+
+	for (EShotItem Item : { EShotItem::Dual, EShotItem::Spade })
+	{
+		auto* Button = WidgetTree->ConstructWidget<UInventoryButton>();
+		Button->Setup(Item);
+		InventoryRow->AddChildToHorizontalBox(Button)->SetPadding(FMargin(4, 0));
+		ItemSlots.Add(Button);
+	}
+}
+
+void UGameHUDWidget::UpdateInventory(const AArtilleryGameState& State, const ATankPawn* Tank)
+{
+	const auto* Player = Tank ? Tank->GetPlayerState<AArtilleryPlayerState>() : nullptr;
+	if (!Player || State.GetMatch().bEnded)
+	{
+		Show(InventoryPanel, false);
+		return;
+	}
+
+	const auto& Turn = State.GetTurn();
+	const auto* Weapon = Tank->GetWeapon();
+	const bool bMyTurn = Turn.Player.Get() == Player && Turn.Phase == ETurnPhase::Acting;
+	const bool bCanSelect = bMyTurn && Weapon->GetState() == EWeaponState::Ready;
+	bool bAny = false;
+	for (UInventoryButton* Button : ItemSlots)
+	{
+		const EShotItem Item = Button->GetItem();
+		const int32 Count = static_cast<int32>(Algo::Count(Player->Inventory, Item));
+		Button->UpdateItem(Count, bCanSelect, bMyTurn && Weapon->GetSelectedItem() == Item);
+		bAny |= Count > 0;
+	}
+	InventoryPanel->SetVisibility(bAny ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+}
+
+void UGameHUDWidget::ShowDamage(const FVector& WorldLocation, float Damage)
+{
+	if (!DamageTextClass)
+	{
+		return;
+	}
+	auto* Text = CreateWidget<UDamageTextWidget>(GetOwningPlayer(), DamageTextClass);
+	UCanvasPanelSlot* Cell = TankLayer->AddChildToCanvas(Text);
+	Cell->SetAutoSize(true);
+	Cell->SetAlignment(FVector2D(0.5, 1.0));
+	Cell->SetZOrder(1);
+	Show(Text, true);
+	Text->Play(WorldLocation, Damage);
 }
 
 void UGameHUDWidget::UpdateTanks(const AArtilleryGameState& State)
@@ -154,9 +243,99 @@ void UGameHUDWidget::UpdateWind(const AArtilleryGameState& State)
 	WindLabel->SetText(FText::FromString(FMath::IsNearlyZero(Wind.Y) ? TEXT("WIND") : Wind.Y > 0 ? TEXT("WIND NEAR") : TEXT("WIND FAR")));
 }
 
+void UGameHUDWidget::UpdateTurnOrder(const AArtilleryGameState& State)
+{
+	const auto& Turn = State.GetTurn();
+	const bool bVisible = !State.GetMatch().bEnded && !Turn.Order.IsEmpty();
+	Show(TurnOrderPanel, bVisible);
+	if (!bVisible)
+	{
+		return;
+	}
+
+	const FLinearColor Gold = WindLabel->GetColorAndOpacity().GetSpecifiedColor();
+	while (OrderRows.Num() <= Turn.Order.Num())
+	{
+		const bool bHeader = OrderRows.IsEmpty();
+		FOrderRow& Row = OrderRows.AddDefaulted_GetRef();
+		Row.Background = WidgetTree->ConstructWidget<UBorder>();
+		Row.Background->SetPadding(FMargin(6, 3));
+		TurnOrderList->AddChildToVerticalBox(Row.Background);
+		auto* Line = WidgetTree->ConstructWidget<UHorizontalBox>();
+		Row.Background->SetContent(Line);
+		auto Font = WindLabel->GetFont();
+		Font.Size = bHeader ? 13 : 15;
+		const auto AddText = [this, &Font]()
+		{
+			auto* Text = WidgetTree->ConstructWidget<UTextBlock>();
+			Text->SetFont(Font);
+			return Text;
+		};
+		Row.Position = AddText();
+		auto* Place = WidgetTree->ConstructWidget<USizeBox>();
+		Place->SetWidthOverride(28);
+		Place->SetContent(Row.Position);
+		Line->AddChildToHorizontalBox(Place);
+		Row.Name = AddText();
+		Row.Name->SetClipping(EWidgetClipping::ClipToBounds);
+		Row.Name->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+		Line->AddChildToHorizontalBox(Row.Name)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		Row.Delay = AddText();
+		auto* DelayColumn = WidgetTree->ConstructWidget<USizeBox>();
+		DelayColumn->SetWidthOverride(60);
+		DelayColumn->SetContent(Row.Delay);
+		Row.Delay->SetJustification(ETextJustify::Center);
+		Line->AddChildToHorizontalBox(DelayColumn);
+		if (bHeader)
+		{
+			Row.Background->SetBrushColor(FLinearColor::Transparent);
+			Row.Name->SetText(NSLOCTEXT("CombatHUD", "TurnOrder", "TURN ORDER"));
+			Row.Delay->SetText(NSLOCTEXT("CombatHUD", "Delay", "DELAY"));
+			Row.Name->SetColorAndOpacity(Gold);
+			Row.Delay->SetColorAndOpacity(Gold);
+		}
+	}
+
+	const auto* Local = GetOwningPlayer()->PlayerState.Get();
+	for (int32 Index = 0; Index < OrderRows.Num() - 1; ++Index)
+	{
+		FOrderRow& Row = OrderRows[Index + 1];
+		const auto* Player = Turn.Order.IsValidIndex(Index) ? Turn.Order[Index].Get() : nullptr;
+		Show(Row.Background, Player != nullptr);
+		if (!Player)
+		{
+			continue;
+		}
+		const bool bCurrent = Index == 0 && Turn.Player == Player;
+		Row.Background->SetBrushColor(Player == Local ? FLinearColor(0.40f, 0.25f, 0.035f, 0.95f) : FLinearColor::Transparent);
+		Row.Position->SetText(bCurrent ? INVTEXT(">") : FText::AsNumber(Index + 1));
+		Row.Position->SetColorAndOpacity(bCurrent ? Gold : FLinearColor::White);
+		const FString Name = Player->GetPlayerName();
+		if (Row.DisplayName != Name)
+		{
+			Row.DisplayName = Name;
+			Row.Name->SetText(FText::FromString(Name));
+		}
+		Row.Name->SetColorAndOpacity(Player->Team == ETeam::Red ? FLinearColor(1.0f, 0.38f, 0.32f) : FLinearColor(0.28f, 0.76f, 1.0f));
+		if (Row.DisplayDelay != Player->Delay)
+		{
+			Row.DisplayDelay = Player->Delay;
+			SetNumber(Row.Delay, Player->Delay);
+		}
+	}
+}
+
 void UGameHUDWidget::UpdateMatch(const AArtilleryGameState& State)
 {
 	const FMatchInfo& Match = State.GetMatch();
+	const auto* Owner = GetOwningPlayer<AArtilleryPlayerController>();
+	TerrainButton->SetVisibility(Owner && !Match.bEnded ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	if (Owner && !Match.bEnded)
+	{
+		TerrainLabel->SetText(Owner->IsTerrainCutaway()
+			? NSLOCTEXT("CombatHUD", "FullTerrain", "FULL TERRAIN  [T]")
+			: TerrainViewLabel);
+	}
 	const bool bScore = Match.Mode == EMatchMode::Score;
 	SetNumber(BlueScore, bScore ? Match.BlueScore : State.CountPlayersLeft(ETeam::Blue));
 	SetNumber(RedScore, bScore ? Match.RedScore : State.CountPlayersLeft(ETeam::Red));
@@ -210,8 +389,10 @@ void UGameHUDWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 	UpdateTanks(*State);
 	UpdateWind(*State);
 	UpdateMatch(*State);
+	UpdateTurnOrder(*State);
 	const auto* Tank = Cast<ATankPawn>(GetOwningPlayerPawn());
 	Show(PlayerBars, Tank && !State->GetMatch().bEnded);
+	UpdateInventory(*State, Tank);
 	if (Tank)
 	{
 		const float Health = Tank->GetHealth()->GetFraction();

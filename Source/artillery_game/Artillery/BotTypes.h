@@ -21,6 +21,10 @@ struct FBotSettings
 	UPROPERTY(EditDefaultsOnly, Category = "Bot", meta = (ClampMin = 0, ClampMax = 1))
 	float MissChance = 0.0f;
 
+	/** Chance to use one remaining inventory entry when starting a shot. */
+	UPROPERTY(EditDefaultsOnly, Category = "Bot", meta = (ClampMin = 0, ClampMax = 1))
+	float ItemUseChance = 0.5f;
+
 	/** Nearest and furthest a miss is aimed from the target, in cm. */
 	UPROPERTY(EditDefaultsOnly, Category = "Bot")
 	FVector2D MissDistance = FVector2D(200.0, 500.0);

@@ -7,7 +7,9 @@
 class AArtilleryGameState;
 class ATankPawn;
 class UBorder;
+class UButton;
 class UCanvasPanel;
+class UDamageTextWidget;
 class UProgressBar;
 class UTextBlock;
 class UOverlay;
@@ -84,9 +86,16 @@ class UGameHUDWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
+public:
+	/** Shows the damage a tank took, at a place in the world. */
+	void ShowDamage(const FVector& WorldLocation, float Damage);
+
 protected:
 	virtual void NativeOnInitialized() override;
 	virtual void NativeTick(const FGeometry& Geometry, float DeltaTime) override;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD")
+	TSubclassOf<UDamageTextWidget> DamageTextClass;
 
 	UPROPERTY(EditDefaultsOnly, Category = "HUD")
 	FLinearColor WarningColor = FLinearColor(1.0f, 0.1f, 0.05f);
@@ -98,9 +107,42 @@ protected:
 	FLinearColor FullHealthColor = FLinearColor(0.1f, 0.8f, 0.15f);
 
 private:
+	void BuildInventory();
+	void UpdateInventory(const AArtilleryGameState& State, const ATankPawn* Tank);
+
+	TArray<class UInventoryButton*> ItemSlots;
+	UBorder* InventoryPanel = nullptr;
+
 	void UpdateTanks(const AArtilleryGameState& State);
 	void UpdateWind(const AArtilleryGameState& State);
 	void UpdateMatch(const AArtilleryGameState& State);
+	void UpdateTurnOrder(const AArtilleryGameState& State);
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UBorder> TurnOrderPanel;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UVerticalBox> TurnOrderList;
+
+	/** Owned by TurnOrderList. Row zero holds the column headings. */
+	struct FOrderRow
+	{
+		UBorder* Background;
+		UTextBlock* Position;
+		UTextBlock* Name;
+		UTextBlock* Delay;
+		FString DisplayName;
+		int32 DisplayDelay = INDEX_NONE;
+	};
+	TArray<FOrderRow> OrderRows;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UButton> TerrainButton;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> TerrainLabel;
+
+	FText TerrainViewLabel;
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UCanvasPanel> TankLayer;

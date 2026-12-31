@@ -58,17 +58,32 @@ void UWeaponComponent::ReleaseCharge()
 	{
 		State = EWeaponState::Locked;
 	}
-	ServerFire(Power);
+	const EShotItem Item = SelectedItem;
+	SelectedItem = EShotItem::None;
+	ServerFire(Power, Item);
+}
+
+void UWeaponComponent::ToggleItem(EShotItem Item)
+{
+	const auto* Tank = CastChecked<ATankPawn>(GetOwner());
+	const auto* Player = Tank->GetPlayerState<AArtilleryPlayerState>();
+	if (State == EWeaponState::Ready && Tank->IsLocallyControlled()
+		&& Player && Player->HasItem(Item))
+	{
+		SelectedItem = SelectedItem == Item ? EShotItem::None : Item;
+	}
 }
 
 void UWeaponComponent::ResetForTurn()
 {
+	SelectedItem = EShotItem::None;
 	State = EWeaponState::Ready;
 	Power = 0.0f;
 }
 
 void UWeaponComponent::Lock()
 {
+	SelectedItem = EShotItem::None;
 	if (State != EWeaponState::Locked)
 	{
 		State = EWeaponState::Locked;
@@ -84,17 +99,6 @@ void UWeaponComponent::ServerStartCharge_Implementation()
 	}
 }
 
-void UWeaponComponent::ServerFire_Implementation(float FiredPower)
-{
-	if (State != EWeaponState::Charging || !FMath::IsFinite(FiredPower))
-	{
-		return;
-	}
-	State = EWeaponState::Locked;
-	Power = FMath::Clamp(FiredPower, 0.0f, 1.0f);
-	SpawnProjectile();
-}
-
 float UWeaponComponent::GetShellRadius() const
 {
 	return ProjectileClass.GetDefaultObject()->GetRadius();
@@ -105,23 +109,54 @@ float UWeaponComponent::GetShellGravityScale() const
 	return ProjectileClass.GetDefaultObject()->GetGravityScale();
 }
 
-void UWeaponComponent::SpawnProjectile()
+void UWeaponComponent::ServerFire_Implementation(float FiredPower, EShotItem RequestedItem)
 {
-	ATankPawn* Tank = CastChecked<ATankPawn>(GetOwner());
-	const FTransform Muzzle = Tank->GetLaunchTransform();
-	const float Speed = GetLaunchSpeed(Power);
+	if (State != EWeaponState::Charging || !FMath::IsFinite(FiredPower))
+	{
+		return;
+	}
+	State = EWeaponState::Locked;
+	Power = FMath::Clamp(FiredPower, 0.0f, 1.0f);
 
-	AProjectileBase* Projectile = GetWorld()->SpawnActorDeferred<AProjectileBase>(
+	ATankPawn* Tank = CastChecked<ATankPawn>(GetOwner());
+	auto* Player = Tank->GetPlayerState<AArtilleryPlayerState>();
+	const EShotItem Item = Player && Player->HasItem(RequestedItem)
+		? RequestedItem : EShotItem::None;
+	const FTransform Muzzle = Tank->GetLaunchTransform();
+	AProjectileBase* First = GetWorld()->SpawnActorDeferred<AProjectileBase>(
 		ProjectileClass, Muzzle, Tank, Tank, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!First)
+	{
+		// The existing turn timer will advance play. Keep the item.
+		return;
+	}
+	const bool bSpade = Item == EShotItem::Spade;
+	const float RadiusScale = bSpade ? FMath::Sqrt(FMath::Max(1.0f, SpadeAreaMultiplier)) : 1.0f;
+	const float DepthScale = bSpade ? FMath::Max(1.0f, SpadeDepthMultiplier) : 1.0f;
 
 	FProjectileLaunch Launch;
 	Launch.Location = Muzzle.GetLocation();
-	Launch.Velocity = Muzzle.GetRotation().GetForwardVector() * Speed;
 	Launch.Wind = GetWorld()->GetGameStateChecked<AArtilleryGameState>()->GetWind()->GetWind();
-	Projectile->Launch(Launch);
-	Projectile->ApplyStats(Tank->GetStats());
-	OnShotFired.Broadcast(*Projectile);
-	Projectile->FinishSpawning(Muzzle);
+	Launch.Velocity = Muzzle.GetRotation().GetForwardVector() * GetLaunchSpeed(Power);
+	First->Launch(Launch);
+	First->ApplyStats(Tank->GetStats(), RadiusScale, DepthScale);
+
+	FOnProjectileFinished* FollowUp = nullptr;
+	if (Item == EShotItem::Dual)
+	{
+		FollowUp = &First->QueueFollowUp(Muzzle, DualShotInterval,
+			FSimpleDelegate::CreateWeakLambda(this, [this, Location = Muzzle.GetLocation()]
+			{
+				MulticastPlayShotSound(Location);
+			}));
+	}
+	if (Player && Item != EShotItem::None)
+	{
+		Player->ConsumeItem(Item);
+	}
+
+	OnShotFired.Broadcast(*First, FollowUp);
+	First->FinishSpawning(Muzzle);
 	MulticastPlayShotSound(Muzzle.GetLocation());
 }
 

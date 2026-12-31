@@ -2,6 +2,7 @@
 
 #include "ArtilleryCameraManager.h"
 #include "ArtilleryGameState.h"
+#include "DestructibleTerrain.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/GameInstance.h"
@@ -9,8 +10,10 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
+#include "InputCoreTypes.h"
 #include "InputActionValue.h"
 #include "RoomSubsystem.h"
+#include "SceneController.h"
 #include "Widgets/SViewport.h"
 
 namespace
@@ -76,12 +79,58 @@ void AArtilleryPlayerController::SetupInputComponent()
 	}
 
 	UEnhancedInputComponent* Input = CastChecked<UEnhancedInputComponent>(InputComponent);
+	InputComponent->BindKey(EKeys::T, IE_Pressed, this, &ThisClass::ToggleTerrainView);
 	Input->BindAction(CameraFocusAction, ETriggerEvent::Started, this, &ThisClass::OnFocusPressed);
 	Input->BindAction(CameraFocusAction, ETriggerEvent::Completed, this, &ThisClass::OnFocusReleased);
 	Input->BindAction(CameraDragAction, ETriggerEvent::Started, this, &ThisClass::OnDragStarted);
 	Input->BindAction(CameraDragAction, ETriggerEvent::Triggered, this, &ThisClass::OnDragged);
 	Input->BindAction(CameraDragAction, ETriggerEvent::Completed, this, &ThisClass::OnDragEnded);
 	Input->BindAction(CameraZoomAction, ETriggerEvent::Triggered, this, &ThisClass::OnZoom);
+}
+
+void AArtilleryPlayerController::ToggleTerrainView()
+{
+	const AArtilleryGameState* State = GetWorld()->GetGameState<AArtilleryGameState>();
+	const ASceneController* Scene = State ? State->SceneController.Get() : nullptr;
+	if (!Scene)
+	{
+		return;
+	}
+
+	bTerrainCutaway = !bTerrainCutaway;
+	TOptional<double> PlaneY;
+	if (bTerrainCutaway)
+	{
+		PlaneY = GetPawn() ? GetPawn()->GetActorLocation().Y : 0.0;
+	}
+	else
+	{
+		for (const TWeakObjectPtr<AActor>& Entry : CutawayHiddenActors)
+		{
+			if (AActor* Actor = Entry.Get())
+			{
+				HiddenActors.RemoveSingleSwap(Actor);
+			}
+		}
+		CutawayHiddenActors.Reset();
+	}
+
+	for (AActor* Actor : Scene->ActorsToHide)
+	{
+		if (!IsValid(Actor))
+		{
+			continue;
+		}
+		if (ADestructibleTerrain* Terrain = Cast<ADestructibleTerrain>(Actor))
+		{
+			Terrain->SetCutaway(PlaneY);
+		}
+		else if (bTerrainCutaway && !HiddenActors.Contains(Actor))
+		{
+			HiddenActors.Add(Actor);
+			CutawayHiddenActors.Add(Actor);
+		}
+	}
 }
 
 void AArtilleryPlayerController::OnFocusPressed()

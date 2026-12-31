@@ -32,6 +32,10 @@ struct FProjectileLaunch
 
 	UPROPERTY()
 	FVector Wind = FVector::ZeroVector;
+
+	/** Follow the same arc without colliding with the newly excavated ground. */
+	UPROPERTY()
+	bool bFollowUp = false;
 };
 
 /**
@@ -50,7 +54,10 @@ public:
 	void Launch(const FProjectileLaunch& NewLaunch);
 
 	/** Server only: makes this shell as strong as the vehicle that fires it. Call once, before FinishSpawning. */
-	void ApplyStats(const FVehicleStats& Stats);
+	void ApplyStats(const FVehicleStats& Stats, float RadiusScale = 1.0f, float DepthScale = 1.0f);
+
+	/** Queue a real second launch and return its completion event for turn tracking. */
+	FOnProjectileFinished& QueueFollowUp(const FTransform& Muzzle, float Interval, FSimpleDelegate PlaySound);
 
 	/** Server only. Fires once: when the shell hits something, or when it is removed without a hit, by MaxFlightTime or by leaving the map. */
 	FOnProjectileFinished OnFinished;
@@ -152,6 +159,9 @@ private:
 
 	/** Server only. Kept because the shooter's tank may be gone before the shell lands. */
 	TWeakObjectPtr<AController> Shooter;
+
+	void FinishFollowUp(const FHitResult* Hit);
+	TSharedPtr<struct FDualFollowUp> FollowUp;
 
 	FTimerHandle FlightTimer;
 };

@@ -1,6 +1,7 @@
 #include "TankPawn.h"
 
 #include "ArtilleryGameMode.h"
+#include "ArtilleryHUD.h"
 #include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -93,6 +94,10 @@ float ATankPawn::TakeDamage(float Damage, const FDamageEvent& DamageEvent, ACont
 		return 0.0f;
 	}
 	const float Lost = Health->ApplyDamage(Allowed / ActiveStats.Armor);
+	if (Lost > 0.0f)
+	{
+		MulticastShowDamage(Lost);
+	}
 	LastAttacker = EventInstigator;
 	LastHurtTime = GetWorld()->GetTimeSeconds();
 	if (Health->IsDead())
@@ -101,6 +106,15 @@ float ATankPawn::TakeDamage(float Damage, const FDamageEvent& DamageEvent, ACont
 		Destroy();
 	}
 	return Lost;
+}
+
+void ATankPawn::MulticastShowDamage_Implementation(float Lost)
+{
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	if (AArtilleryHUD* HUD = Player ? Player->GetHUD<AArtilleryHUD>() : nullptr)
+	{
+		HUD->ShowDamage(GetMesh()->GetComponentLocation() + FVector(0.0, 0.0, 65.0), Lost);
+	}
 }
 
 void ATankPawn::FellOutOfWorld(const UDamageType& DamageType)

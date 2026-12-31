@@ -185,6 +185,10 @@ private:
 	/** Server only: tells the game mode that the tank is about to be destroyed. */
 	void ReportDeath(const AController* Killer) const;
 
+	/** Shows everyone the health this tank just lost. Reliable, as the tank may be destroyed right after. */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastShowDamage(float Lost);
+
 	void OnMoveInput(const FInputActionValue& Value);
 	void OnAimInput(const FInputActionValue& Value);
 	void OnFirePressed();

@@ -131,6 +131,15 @@ void TerrainMesh::KeepInside(UDynamicMesh& Mesh, const FBox2D& Box, int32 CutMat
 	RemoveBeyond(Max, FVector::ZAxisVector);
 }
 
+void TerrainMesh::KeepBack(UDynamicMesh& Mesh, double PlaneY, int32 CutMaterialId)
+{
+	FGeometryScriptMeshPlaneCutOptions Options;
+	Options.HoleFillMaterialID = CutMaterialId;
+	Options.UVWorldDimension = CutTextureSize;
+	const FTransform Plane(FRotationMatrix::MakeFromZ(FVector::YAxisVector).ToQuat(), FVector(0.0, PlaneY, 0.0));
+	UGeometryScriptLibrary_MeshBooleanFunctions::ApplyMeshPlaneCut(&Mesh, Plane, Options);
+}
+
 void TerrainMesh::BuildCrater(UDynamicMesh& OutMesh, float Radius, float Depth, int32 Seed, int32 CutMaterialId)
 {
 	FRandomStream Random(Seed);
