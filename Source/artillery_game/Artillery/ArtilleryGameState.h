@@ -5,6 +5,7 @@
 #include "MatchTypes.h"
 #include "ArtilleryGameState.generated.h"
 
+class ASceneController;
 class UWindComponent;
 
 UENUM(BlueprintType)
@@ -47,6 +48,9 @@ class AArtilleryGameState : public AGameState
 
 public:
 	AArtilleryGameState();
+
+	/** Registered locally by the level when play starts. */
+	TWeakObjectPtr<ASceneController> SceneController;
 
 	UWindComponent* GetWind() const { return Wind; }
 

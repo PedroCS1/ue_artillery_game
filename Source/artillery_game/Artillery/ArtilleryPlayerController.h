@@ -51,6 +51,9 @@ protected:
 private:
 	bool bTerrainCutaway = false;
 
+	/** Only entries this controller added to HiddenActors for the cutaway. */
+	TArray<TWeakObjectPtr<AActor>> CutawayHiddenActors;
+
 	void OnFocusPressed();
 	void OnFocusReleased();
 	void OnDragStarted();

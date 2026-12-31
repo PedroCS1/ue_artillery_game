@@ -9,11 +9,11 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
-#include "EngineUtils.h"
 #include "GameFramework/PlayerState.h"
 #include "InputCoreTypes.h"
 #include "InputActionValue.h"
 #include "RoomSubsystem.h"
+#include "SceneController.h"
 #include "Widgets/SViewport.h"
 
 namespace
@@ -90,15 +90,46 @@ void AArtilleryPlayerController::SetupInputComponent()
 
 void AArtilleryPlayerController::ToggleTerrainView()
 {
+	const AArtilleryGameState* State = GetWorld()->GetGameState<AArtilleryGameState>();
+	const ASceneController* Scene = State ? State->SceneController.Get() : nullptr;
+	if (!Scene)
+	{
+		return;
+	}
+
 	bTerrainCutaway = !bTerrainCutaway;
 	TOptional<double> PlaneY;
 	if (bTerrainCutaway)
 	{
 		PlaneY = GetPawn() ? GetPawn()->GetActorLocation().Y : 0.0;
 	}
-	for (TActorIterator<ADestructibleTerrain> Terrain(GetWorld()); Terrain; ++Terrain)
+	else
 	{
-		Terrain->SetCutaway(PlaneY);
+		for (const TWeakObjectPtr<AActor>& Entry : CutawayHiddenActors)
+		{
+			if (AActor* Actor = Entry.Get())
+			{
+				HiddenActors.RemoveSingleSwap(Actor);
+			}
+		}
+		CutawayHiddenActors.Reset();
+	}
+
+	for (AActor* Actor : Scene->ActorsToHide)
+	{
+		if (!IsValid(Actor))
+		{
+			continue;
+		}
+		if (ADestructibleTerrain* Terrain = Cast<ADestructibleTerrain>(Actor))
+		{
+			Terrain->SetCutaway(PlaneY);
+		}
+		else if (bTerrainCutaway && !HiddenActors.Contains(Actor))
+		{
+			HiddenActors.Add(Actor);
+			CutawayHiddenActors.Add(Actor);
+		}
 	}
 }
 
