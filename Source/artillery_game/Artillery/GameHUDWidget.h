@@ -107,6 +107,12 @@ protected:
 	FLinearColor FullHealthColor = FLinearColor(0.1f, 0.8f, 0.15f);
 
 private:
+	void BuildInventory();
+	void UpdateInventory(const AArtilleryGameState& State, const ATankPawn* Tank);
+
+	TArray<class UInventoryButton*> ItemSlots;
+	UBorder* InventoryPanel = nullptr;
+
 	void UpdateTanks(const AArtilleryGameState& State);
 	void UpdateWind(const AArtilleryGameState& State);
 	void UpdateMatch(const AArtilleryGameState& State);

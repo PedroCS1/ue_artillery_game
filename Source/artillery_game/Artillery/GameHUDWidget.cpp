@@ -1,10 +1,12 @@
 #include "GameHUDWidget.h"
 
+#include "Algo/Count.h"
 #include "ArtilleryGameState.h"
 #include "ArtilleryPlayerController.h"
 #include "ArtilleryPlayerState.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Blueprint/WidgetTree.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/CanvasPanel.h"
@@ -19,6 +21,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HealthComponent.h"
+#include "InventoryButton.h"
 #include "Rendering/DrawElements.h"
 #include "TankPawn.h"
 #include "WeaponComponent.h"
@@ -113,8 +116,68 @@ void UGameHUDWidget::NativeOnInitialized()
 	NormalTurnColor = LocalTurn->GetColorAndOpacity().GetSpecifiedColor();
 	NormalResultColor = ResultText->GetColorAndOpacity().GetSpecifiedColor();
 	BasePowerColor = PowerBar->GetFillColorAndOpacity();
+	BuildInventory();
 	Show(ResultPanel, false);
 	Show(TurnPanel, false);
+}
+
+void UGameHUDWidget::BuildInventory()
+{
+	InventoryPanel = WidgetTree->ConstructWidget<UBorder>();
+	InventoryPanel->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.008f, 0.012f, 0.018f, 0.88f),
+		12.0f, FLinearColor(0.65f, 0.52f, 0.28f, 0.85f), 1.5f));
+	InventoryPanel->SetPadding(FMargin(6, 10));
+	auto* InventoryRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("InventoryRow"));
+	InventoryRow->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	InventoryPanel->SetContent(InventoryRow);
+	auto* Cell = TankLayer->AddChildToCanvas(InventoryPanel);
+	Cell->SetAnchors(FAnchors(0, 1));
+	Cell->SetAlignment(FVector2D(0, 1));
+	Cell->SetAutoSize(true);
+	Cell->SetPosition(FVector2D(32, -32));
+	Cell->SetZOrder(2);
+	Show(InventoryPanel, false);
+
+	// Decorative HUD containers must let Slate hit-test the buttons beneath them.
+	for (UWidget* Parent = TankLayer; Parent; Parent = Parent->GetParent())
+	{
+		if (Parent->GetVisibility() == ESlateVisibility::HitTestInvisible)
+		{
+			Parent->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		}
+	}
+
+	for (EShotItem Item : { EShotItem::Dual, EShotItem::Spade })
+	{
+		auto* Button = WidgetTree->ConstructWidget<UInventoryButton>();
+		Button->Setup(Item);
+		InventoryRow->AddChildToHorizontalBox(Button)->SetPadding(FMargin(4, 0));
+		ItemSlots.Add(Button);
+	}
+}
+
+void UGameHUDWidget::UpdateInventory(const AArtilleryGameState& State, const ATankPawn* Tank)
+{
+	const auto* Player = Tank ? Tank->GetPlayerState<AArtilleryPlayerState>() : nullptr;
+	if (!Player || State.GetMatch().bEnded)
+	{
+		Show(InventoryPanel, false);
+		return;
+	}
+
+	const auto& Turn = State.GetTurn();
+	const auto* Weapon = Tank->GetWeapon();
+	const bool bMyTurn = Turn.Player.Get() == Player && Turn.Phase == ETurnPhase::Acting;
+	const bool bCanSelect = bMyTurn && Weapon->GetState() == EWeaponState::Ready;
+	bool bAny = false;
+	for (UInventoryButton* Button : ItemSlots)
+	{
+		const EShotItem Item = Button->GetItem();
+		const int32 Count = static_cast<int32>(Algo::Count(Player->Inventory, Item));
+		Button->UpdateItem(Count, bCanSelect, bMyTurn && Weapon->GetSelectedItem() == Item);
+		bAny |= Count > 0;
+	}
+	InventoryPanel->SetVisibility(bAny ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 }
 
 void UGameHUDWidget::ShowDamage(const FVector& WorldLocation, float Damage)
@@ -329,6 +392,7 @@ void UGameHUDWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 	UpdateTurnOrder(*State);
 	const auto* Tank = Cast<ATankPawn>(GetOwningPlayerPawn());
 	Show(PlayerBars, Tank && !State->GetMatch().bEnded);
+	UpdateInventory(*State, Tank);
 	if (Tank)
 	{
 		const float Health = Tank->GetHealth()->GetFraction();

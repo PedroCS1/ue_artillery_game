@@ -16,6 +16,14 @@
 #include "TimerManager.h"
 #include "VehicleStats.h"
 
+// Both timers belong to the world so losing the firing tank cannot cancel the shot.
+struct FDualFollowUp
+{
+	FOnProjectileFinished Finished;
+	TWeakObjectPtr<AProjectileBase> Shell;
+	float Interval = 0.0f;
+};
+
 AProjectileBase::AProjectileBase()
 {
 	bReplicates = true;
@@ -65,11 +73,72 @@ void AProjectileBase::Launch(const FProjectileLaunch& NewLaunch)
 	ApplyLaunch();
 }
 
-void AProjectileBase::ApplyStats(const FVehicleStats& Stats)
+FOnProjectileFinished& AProjectileBase::QueueFollowUp(const FTransform& Muzzle, float Interval, FSimpleDelegate PlaySound)
+{
+	check(HasAuthority() && !FollowUp);
+	FollowUp = MakeShared<FDualFollowUp>();
+	FollowUp->Interval = FMath::Clamp(Interval, 0.05f, 1.0f);
+	FProjectileLaunch LaunchCopy = LaunchState;
+	LaunchCopy.bFollowUp = true;
+	UWorld* World = GetWorld();
+	FTimerHandle Timer;
+	World->GetTimerManager().SetTimer(Timer, FTimerDelegate::CreateWeakLambda(World,
+		[World, Pending = FollowUp, Muzzle, LaunchCopy, PlaySound, Class = GetClass(),
+		 Tank = TWeakObjectPtr<APawn>(GetInstigator()), Controller = TWeakObjectPtr<AController>(GetInstigatorController()),
+		 Damage = MaxDamage, Radius = CraterRadius, Depth = CraterDepth]()
+		{
+			auto* Shell = World->SpawnActorDeferred<AProjectileBase>(Class, Muzzle, Tank.Get(), Tank.Get(),
+				ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (!Shell)
+			{
+				Pending->Finished.Broadcast();
+				return;
+			}
+			Pending->Shell = Shell;
+			Shell->OnFinished.AddLambda([Pending] { Pending->Finished.Broadcast(); });
+			Shell->Shooter = Controller;
+			Shell->MaxDamage = Damage;
+			Shell->CraterRadius = Radius;
+			Shell->CraterDepth = Depth;
+			Shell->Launch(LaunchCopy);
+			Shell->FinishSpawning(Muzzle);
+			PlaySound.ExecuteIfBound();
+		}), FollowUp->Interval, false);
+	return FollowUp->Finished;
+}
+
+void AProjectileBase::FinishFollowUp(const FHitResult* Hit)
+{
+	if (!FollowUp)
+	{
+		return;
+	}
+
+	// Replay the lead shell's outcome one firing interval later, even for a point-blank hit.
+	FTimerHandle Timer;
+	GetWorldTimerManager().SetTimer(Timer, FTimerDelegate::CreateWeakLambda(GetWorld(),
+		[Pending = FollowUp, Location = ImpactLocation, Result = Hit ? TOptional<FHitResult>(*Hit) : TOptional<FHitResult>()]
+		{
+			if (auto* Shell = Pending->Shell.Get())
+			{
+				if (Result)
+				{
+					Shell->SetActorLocation(Location);
+					Shell->HandleStop(Result.GetValue());
+				}
+				else
+				{
+					Shell->Destroy();
+				}
+			}
+		}), FollowUp->Interval, false);
+}
+
+void AProjectileBase::ApplyStats(const FVehicleStats& Stats, float RadiusScale, float DepthScale)
 {
 	MaxDamage *= Stats.Attack;
-	CraterRadius *= Stats.Digging;
-	CraterDepth *= Stats.Digging;
+	CraterRadius *= Stats.Digging * RadiusScale;
+	CraterDepth *= Stats.Digging * DepthScale;
 }
 
 float AProjectileBase::GetRadius() const
@@ -84,6 +153,11 @@ float AProjectileBase::GetGravityScale() const
 
 void AProjectileBase::ApplyLaunch()
 {
+	if (LaunchState.bFollowUp)
+	{
+		Movement->bSweepCollision = false;
+		Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
 	Movement->Velocity = LaunchState.Velocity;
 	Movement->SetWind(LaunchState.Wind);
 }
@@ -98,10 +172,16 @@ void AProjectileBase::OnRep_LaunchState()
 void AProjectileBase::BeginPlay()
 {
 	Super::BeginPlay();
-	Shooter = GetInstigatorController();
+	if (!LaunchState.bFollowUp)
+	{
+		Shooter = GetInstigatorController();
+	}
 
 	// The shell starts at the shooter's muzzle, inside or beside its collision.
-	Collision->IgnoreActorWhenMoving(GetInstigator(), true);
+	if (GetInstigator())
+	{
+		Collision->IgnoreActorWhenMoving(GetInstigator(), true);
+	}
 
 	// Shells pass through each other, including landed ones that are waiting to be removed.
 	for (TActorIterator<AProjectileBase> It(GetWorld()); It; ++It)
@@ -128,6 +208,7 @@ void AProjectileBase::HandleStop(const FHitResult& Hit)
 	HitActor = Hit.GetActor();
 	ImpactLocation = GetActorLocation();
 	bHasImpacted = true;
+	FinishFollowUp(&Hit);
 	ADestructibleTerrain::Explode(*GetWorld(), Hit, CraterRadius, CraterDepth);
 	DamageTanks();
 	OnRep_Impact();
@@ -188,6 +269,7 @@ void AProjectileBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (HasAuthority() && !bHasImpacted && EndPlayReason == EEndPlayReason::Destroyed)
 	{
+		FinishFollowUp(nullptr);
 		OnFinished.Broadcast();
 	}
 	Super::EndPlay(EndPlayReason);

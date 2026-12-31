@@ -1,13 +1,13 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "ProjectileBase.h"
 #include "BotTypes.h"
 #include "GameFramework/GameMode.h"
 #include "MatchTypes.h"
 #include "ArtilleryGameMode.generated.h"
 
 class AArtilleryPlayerState;
-class AProjectileBase;
 class ATankPawn;
 enum class ETurnPhase : uint8;
 
@@ -118,7 +118,8 @@ private:
 	void EndTurn(ETurnPhase NextPhase);
 
 	void HandleTurnTimeout();
-	void HandleShotFired(AProjectileBase& Projectile);
+	int32 PendingShells = 0;
+	void HandleShotFired(AProjectileBase& First, FOnProjectileFinished* FollowUp);
 	void HandleShotFinished();
 
 	/** The active tank fell off the map or its player left. */
@@ -126,7 +127,8 @@ private:
 	void HandleActiveTankDestroyed(AActor* Tank);
 
 	/** The same selection rules drive the actual next turn and the HUD preview. */
-	TArray<TObjectPtr<AArtilleryPlayerState>> BuildTurnOrder(bool bIncludeCurrent, const AController* Leaving = nullptr) const;
+	TArray<TObjectPtr<AArtilleryPlayerState>> BuildTurnOrder(bool bIncludeCurrent,
+		const AController* Leaving = nullptr, AArtilleryPlayerState** OutSkipped = nullptr) const;
 	void RefreshTurnOrder(const AController* Leaving = nullptr);
 
 	/** The tank that can act now. Null once it has shot or run out of time. */
